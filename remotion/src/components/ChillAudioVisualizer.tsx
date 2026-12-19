@@ -31,7 +31,8 @@ export const ChillAudioVisualizer: React.FC<ChillAudioVisualizerProps> = ({
   const audioUrl = audioPublicPath ? staticFile(audioPublicPath) : "";
   const audioData = useAudioData(audioUrl);
 
-  // Dải trầm-trung (chỉ số 1..18 -> 17 bin), phản chiếu đối xứng thành 34 thanh bo tròn (32..36)
+  // Dải trầm-trung (28 bin -> đối xứng thành 56 thanh bo tròn trải đều 100% chiều rộng thanh tiến trình)
+  const BAR_COUNT = 56;
   let bars: number[] = [];
   if (showVisualizer) {
     if (audioData) {
@@ -39,23 +40,23 @@ export const ChillAudioVisualizer: React.FC<ChillAudioVisualizerProps> = ({
         fps,
         frame,
         audioData,
-        numberOfSamples: 64,
+        numberOfSamples: 128,
         smoothing: true,
       });
-      const half = spectrum.slice(1, 18); // 17 giá trị -> đối xứng thành 34 thanh
+      const half = spectrum.slice(1, 29); // 28 bin trầm-trung -> phản chiếu thành 56 thanh
       const mirrored = [...half.slice().reverse(), ...half];
       const total = mirrored.length;
 
       bars = mirrored.map((amp, idx) => {
-        // Đường cong hình chuông (bell curve) giúp tâm cao tự nhiên, hai mép dịu dần
+        // Đường cong hình chuông dịu để tâm nổi bật mà hai mép vẫn nhấp nhô tự nhiên
         const normPos = (idx / Math.max(1, total - 1)) * 2 - 1; // -1..1
-        const bell = Math.exp(-2.1 * normPos * normPos);
-        const compressed = Math.pow(Math.max(0, Math.min(1, amp * 2.4)), 0.72);
-        const heightPx = 4 + compressed * bell * 42; // 4px..46px
-        return Math.min(46, Math.max(4, heightPx));
+        const bell = 0.28 + 0.72 * Math.exp(-1.25 * normPos * normPos);
+        const compressed = Math.pow(Math.max(0, Math.min(1, amp * 3.0)), 0.68);
+        const heightPx = 6 + compressed * bell * 58; // 6px..64px
+        return Math.min(64, Math.max(6, heightPx));
       });
     } else {
-      bars = Array.from({ length: 34 }, () => 4);
+      bars = Array.from({ length: BAR_COUNT }, () => 6);
     }
   }
 
@@ -68,22 +69,22 @@ export const ChillAudioVisualizer: React.FC<ChillAudioVisualizerProps> = ({
         gap: 16,
       }}
     >
-      {/* Sóng nhạc đối xứng bo tròn (34 thanh, width 3px, gap 4px, borderRadius 999px) */}
+      {/* Sóng nhạc đối xứng bo tròn trải đều 100% chiều rộng thanh tiến trình */}
       {showVisualizer ? (
         <div
           style={{
-            height: 48,
+            width: "100%",
+            height: 68,
             display: "flex",
             alignItems: "center",
-            justifyContent: "flex-start",
-            gap: 4,
+            justifyContent: "space-between",
           }}
         >
           {bars.map((h, idx) => (
             <div
               key={idx}
               style={{
-                width: 3,
+                width: 5,
                 height: Number(h.toFixed(2)),
                 borderRadius: 999,
                 backgroundColor: preset.visualizerColor,
