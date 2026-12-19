@@ -953,6 +953,8 @@ def prepare_job(
     ambient_type: str = "auto",
     ambient_volume: float = 0.12,
     clip_duration: Optional[float] = None,
+    trim_start_override: Optional[float] = None,
+    trim_end_override: Optional[float] = None,
     custom_caption_opener: str = "",
     pinned_comment_override: Optional[int] = None,
     scheduled_day: Optional[int] = None,
@@ -1019,7 +1021,16 @@ def prepare_job(
 
         trim_start = 0.0
         trim_dur: Optional[float] = None
-        if raw_dur > max_allowed + 0.25:
+        if trim_start_override is not None:
+            trim_start = max(0.0, min(float(trim_start_override), max(0.0, raw_dur - 1.0)))
+            if trim_end_override is not None and float(trim_end_override) > trim_start + 1.0:
+                trim_dur = min(MAX_TIKTOK_SECONDS, float(trim_end_override) - trim_start, raw_dur - trim_start)
+            else:
+                trim_dur = min(MAX_TIKTOK_SECONDS, cut_window, raw_dur - trim_start)
+            print(
+                f"[prepare] Cắt thủ công theo mốc người dùng: {trim_start:.1f}s -> {trim_start + trim_dur:.1f}s ({trim_dur:.1f}s)"
+            )
+        elif raw_dur > max_allowed + 0.25:
             trim_start = find_best_energy_segment(full_audio_wav, cut_window)
             trim_dur = min(cut_window, raw_dur - trim_start)
             print(
@@ -1130,6 +1141,8 @@ def prepare_job(
         "height": VIDEO_HEIGHT,
         "durationSec": round(duration_sec, 3),
         "audioTrimStartSec": round(trim_start, 3),
+        "audioTrimEndSec": round(trim_start + duration_sec, 3),
+        "fullAudioDurationSec": round(raw_dur, 3),
         "audioPublicPath": "active/audio.mp3",
         "bg_type": bg_info["bg_type"],
         "bgPublicPath": bg_info["bg_public_path"],

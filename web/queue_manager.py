@@ -981,6 +981,8 @@ class QueueManager:
                     ambient_type=cfg.get("ambient_type", "auto"),
                     ambient_volume=float(cfg.get("ambient_volume", 0.12)),
                     clip_duration=cfg.get("clip_duration"),
+                    trim_start_override=cfg.get("trim_start_override"),
+                    trim_end_override=cfg.get("trim_end_override"),
                     custom_caption_opener=cfg.get("custom_caption_opener", ""),
                     pinned_comment_override=cfg.get("pinned_comment_override"),
                     scheduled_day=cfg.get("scheduled_day"),
@@ -1404,6 +1406,172 @@ class QueueManager:
             "item": cur_copy,
             "job": job_data,
             "line_count": len(new_lyrics),
+        }
+
+    def get_raw_audio_path(self, job_id: str) -> Path:
+        """Trả về đường dẫn file nhạc/video gốc chưa cắt trong `jobs/<job_id>/raw/`."""
+        with self._lock:
+            item = self._find_item(job_id)
+            if item is None:
+                raise KeyError("Không tìm thấy job.")
+            raw_files = item.get("raw_files") or {}
+            fname = raw_files.get("audio") or raw_files.get("bg") or ""
+        if not fname:
+            raise FileNotFoundError("Job này không có file âm thanh gốc.")
+        path = self.job_dir(job_id) / "raw" / fname
+        if not path.exists():
+            raise FileNotFoundError(f"Không tìm thấy file gốc: {fname}")
+        return path
+
+    def retrim_job_audio(
+        self,
+        job_id: str,
+        start_sec: float,
+        end_sec: Optional[float] = None,
+        duration_sec: Optional[float] = None,
+        realign_lyrics: bool = True,
+    ) -> Dict[str, Any]:
+        """
+        Cắt lại đúng đoạn nhạc `[start_sec, end_sec]` (hoặc `start_sec + duration_sec`, tối đa 59s)
+        từ file gốc trong `jobs/<job_id>/raw/`, chuẩn hóa lại `-14 LUFS` + trộn âm nền + fade,
+        và tự động căn khớp lại lời bài hát cho đoạn mới.
+        """
+        from audio_master import master_to_clean_wav, remaster_from_clean
+        from prepare import (
+            DEFAULT_LYRIC_OFFSET,
+            MAX_TIKTOK_SECONDS,
+            extract_cover_quote,
+            generate_synced_lyrics,
+            probe_media,
+        )
+
+        raw_src = self.get_raw_audio_path(job_id)
+        raw_dur = float(probe_media(raw_src)["duration"])
+        if raw_dur <= 0.5:
+            raise ValueError("File âm thanh gốc quá ngắn hoặc không đọc được.")
+
+        start_s = max(0.0, min(float(start_sec), max(0.0, raw_dur - 2.0)))
+        if end_sec is not None and float(end_sec) > start_s + 1.0:
+            clip_dur = min(MAX_TIKTOK_SECONDS, float(end_sec) - start_s, raw_dur - start_s)
+        elif duration_sec is not None and float(duration_sec) >= 2.0:
+            clip_dur = min(MAX_TIKTOK_SECONDS, float(duration_sec), raw_dur - start_s)
+        else:
+            clip_dur = min(40.0, raw_dur - start_s)
+        clip_dur = max(2.0, round(clip_dur, 3))
+        end_s = round(start_s + clip_dur, 3)
+
+        jdir = self.job_dir(job_id)
+        clean_wav = jdir / "audio_clean.wav"
+        final_mp3 = jdir / "audio.mp3"
+        job_data = self.read_job_json(job_id)
+
+        with self._lock:
+            item = self._find_item(job_id)
+            if item is None:
+                raise KeyError("Không tìm thấy job.")
+            cfg = dict(item.get("config") or {})
+            lyrics_fname = (item.get("raw_files") or {}).get("lyrics") or ""
+
+        preset = str((job_data or {}).get("preset") or cfg.get("preset") or "rainy-night")
+        if preset == "auto":
+            preset = "rainy-night"
+        enable_master = bool((job_data or {}).get("enable_audio_master", cfg.get("enable_audio_master", True)))
+        target_lufs = float((job_data or {}).get("target_lufs", cfg.get("target_lufs", -14.0)))
+        fade_in = float((job_data or {}).get("fade_in", cfg.get("fade_in", 0.8)))
+        fade_out = float((job_data or {}).get("fade_out", cfg.get("fade_out", 2.2)))
+        ambient_type = str((job_data or {}).get("ambient_type", cfg.get("ambient_type", "auto")))
+        ambient_volume = float((job_data or {}).get("ambient_volume", cfg.get("ambient_volume", 0.12)))
+        offset_sec = float((job_data or {}).get("offset", cfg.get("offset", DEFAULT_LYRIC_OFFSET)))
+
+        self._append_log(
+            f"[Audio/Retrim] Đang cắt lại '{raw_src.name}' từ {start_s:.1f}s -> {end_s:.1f}s ({clip_dur:.1f}s)..."
+        )
+        clean_info = master_to_clean_wav(
+            input_audio=raw_src,
+            clean_wav_dest=clean_wav,
+            target_lufs=target_lufs,
+            enable_master=enable_master,
+            trim_start=start_s,
+            trim_duration=clip_dur,
+        )
+        audio_report = remaster_from_clean(
+            clean_wav=clean_wav,
+            output_mp3=final_mp3,
+            preset=preset,
+            ambient_type=ambient_type,
+            ambient_volume=ambient_volume,
+            fade_in=fade_in,
+            fade_out=fade_out,
+            input_lufs=clean_info.get("input_lufs"),
+        )
+        actual_dur = float(audio_report["duration"])
+
+        if job_data is None:
+            # Nếu bài chưa phân tích, chỉ lưu mốc trim vào config để khi phân tích tự dùng
+            with self._lock:
+                cur = self._find_item(job_id)
+                if cur is not None:
+                    cur["config"]["trim_start_override"] = round(start_s, 3)
+                    cur["config"]["trim_end_override"] = round(start_s + actual_dur, 3)
+                    self._save_index()
+                    self._notify()
+                    cur_copy = copy.deepcopy(cur)
+                else:
+                    cur_copy = None
+            return {
+                "message": f"Đã lưu mốc cắt {start_s:.1f}s -> {start_s + actual_dur:.1f}s. Bấm 'Phân tích tất cả' để chạy!",
+                "item": cur_copy,
+                "job": None,
+                "audio_url": f"/jobs/{job_id}/audio.mp3?t={int(time.time() * 1000)}",
+            }
+
+        job_data["durationSec"] = round(actual_dur, 3)
+        job_data["audioTrimStartSec"] = round(start_s, 3)
+        job_data["audioTrimEndSec"] = round(start_s + actual_dur, 3)
+        job_data["fullAudioDurationSec"] = round(raw_dur, 3)
+        job_data["audio_report"] = audio_report
+        job_data["fade_in"] = float(audio_report["fade_in"])
+        job_data["fade_out"] = float(audio_report["fade_out"])
+
+        if realign_lyrics:
+            lyrics_path = (jdir / "raw" / lyrics_fname) if lyrics_fname else None
+            if lyrics_path and not lyrics_path.exists():
+                lyrics_path = None
+            new_lyrics, mode = generate_synced_lyrics(
+                clean_wav=clean_wav,
+                full_audio_wav=raw_src,
+                duration_sec=actual_dur,
+                trim_start_sec=start_s,
+                lyrics_path=lyrics_path,
+                offset_sec=offset_sec,
+            )
+            job_data["lyrics"] = new_lyrics
+            job_data["lyricsSource"] = mode
+            job_data["cover_quote"] = extract_cover_quote(new_lyrics, max_chars=45)
+
+        self.write_job_json(job_id, job_data)
+
+        with self._lock:
+            cur = self._find_item(job_id)
+            if cur is not None:
+                cur["config"]["trim_start_override"] = round(start_s, 3)
+                cur["config"]["trim_end_override"] = round(start_s + actual_dur, 3)
+                cur["stage"] = f"Đã cắt lại {start_s:.1f}s → {start_s + actual_dur:.1f}s ({actual_dur:.1f}s)"
+                self._save_index()
+                self._notify()
+                cur_copy = copy.deepcopy(cur)
+            else:
+                cur_copy = None
+
+        self._append_log(
+            f"[Audio/Retrim] Hoàn tất đoạn {start_s:.1f}s -> {start_s + actual_dur:.1f}s "
+            f"(LUFS: {audio_report['output_lufs']} | {len(job_data.get('lyrics', []))} câu lời)."
+        )
+        return {
+            "message": f"Đã cắt lại đoạn {start_s:.1f}s → {start_s + actual_dur:.1f}s ({actual_dur:.1f}s)!",
+            "item": cur_copy,
+            "job": job_data,
+            "audio_url": f"/jobs/{job_id}/audio.mp3?t={int(time.time() * 1000)}",
         }
 
     def sync_job_for_studio(self, job_id: str) -> None:

@@ -427,6 +427,44 @@ async def api_queue_realign_lyrics(job_id: str, body: RealignLyricsPayload) -> D
         raise HTTPException(status_code=500, detail=f"Căn khớp lại lời thất bại: {exc}") from exc
 
 
+class RetrimAudioPayload(BaseModel):
+    start_sec: float
+    end_sec: Optional[float] = None
+    duration_sec: Optional[float] = None
+    realign_lyrics: bool = True
+
+
+@app.get("/api/jobs/{job_id}/raw-audio")
+def api_job_raw_audio(job_id: str) -> FileResponse:
+    try:
+        raw_path = qm.get_raw_audio_path(job_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return FileResponse(raw_path, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/queue/{job_id}/retrim")
+async def api_queue_retrim(job_id: str, body: RetrimAudioPayload) -> Dict[str, Any]:
+    try:
+        res = await asyncio.to_thread(
+            qm.retrim_job_audio,
+            job_id,
+            body.start_sec,
+            body.end_sec,
+            body.duration_sec,
+            body.realign_lyrics,
+        )
+        return {"ok": True, **res}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Cắt lại đoạn nhạc thất bại: {exc}") from exc
+
+
 @app.post("/api/downloader/update-ytdlp")
 async def api_update_ytdlp() -> Dict[str, Any]:
     res = await asyncio.to_thread(update_ytdlp_package)
