@@ -97,7 +97,7 @@ export const ChillWordLyric: React.FC<ChillWordLyricProps> = ({ lyrics, mode, pr
   if (prev) {
     const sincePrevEnd = currentTime - prevEndedAt;
     if (sincePrevEnd >= 0 && sincePrevEnd <= 1.35) {
-      prevOpacity = interpolate(sincePrevEnd, [0, 1.35], [0.24, 0], {
+      prevOpacity = interpolate(sincePrevEnd, [0, 1.35], [0.30, 0], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
         easing: Easing.out(Easing.quad),
@@ -139,7 +139,7 @@ export const ChillWordLyric: React.FC<ChillWordLyricProps> = ({ lyrics, mode, pr
         : interpolate(enterP, [0, 1], [4, 0]);
   }
 
-  // Câu sắp tới hiện mờ 0.22 ở bên dưới, cỡ chữ nhỏ hơn 15%
+  // Câu sắp tới hiện mờ 0.32 ở bên dưới, cỡ chữ nhỏ hơn 15%
   const nextFontSize = Math.round(preset.lyricFontSize * 0.85);
   const prevFontSize = Math.round(preset.lyricFontSize * 0.82);
 
@@ -153,7 +153,7 @@ export const ChillWordLyric: React.FC<ChillWordLyricProps> = ({ lyrics, mode, pr
         extrapolateRight: "clamp",
         easing: Easing.out(Easing.cubic),
       });
-      nextOpacity = 0.22 * previewEnter;
+      nextOpacity = 0.32 * previewEnter;
       nextTranslateY = interpolate(previewEnter, [0, 1], [8, 0]);
     } else {
       const timeUntilNext = next.start - currentTime;
@@ -162,7 +162,7 @@ export const ChillWordLyric: React.FC<ChillWordLyricProps> = ({ lyrics, mode, pr
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
         });
-        nextOpacity = 0.22 * introFade;
+        nextOpacity = 0.32 * introFade;
         nextTranslateY = interpolate(introFade, [0, 1], [8, 0]);
       }
     }
@@ -226,15 +226,15 @@ export const ChillWordLyric: React.FC<ChillWordLyricProps> = ({ lyrics, mode, pr
           >
             {mode === "word-glow"
               ? currentWords.map((w, idx) => {
-                  // Chưa hát: 0.36 | Đang hát: sáng dần lên 1.0 trong 0.22s, nhấc -2.5px, scale 1.04, glow dịu
-                  // Đã hát: giữ sáng 0.94 với glow dịu một nửa
-                  let wordOpacity = 0.36;
+                  // Chưa hát: 0.50 | Đang hát: sáng dần lên 1.0 trong 0.22s, nhấc -2.5px, scale 1.04, glow dịu
+                  // Đã hát: giữ sáng 0.95 với glow dịu một nửa
+                  let wordOpacity = 0.50;
                   let wordY = 0;
                   let wordScale = 1;
-                  let wordShadow = "0 2px 8px rgba(0, 0, 0, 0.48)";
+                  let wordShadow = "0 4px 18px rgba(0, 0, 0, 0.85)";
 
                   if (currentTime < w.start) {
-                    wordOpacity = 0.36;
+                    wordOpacity = 0.50;
                   } else if (currentTime <= w.end) {
                     const attack = interpolate(
                       currentTime - w.start,
@@ -246,7 +246,7 @@ export const ChillWordLyric: React.FC<ChillWordLyricProps> = ({ lyrics, mode, pr
                         easing: Easing.out(Easing.cubic),
                       }
                     );
-                    wordOpacity = interpolate(attack, [0, 1], [0.36, 1.0]);
+                    wordOpacity = interpolate(attack, [0, 1], [0.50, 1.0]);
                     wordY = interpolate(attack, [0, 1], [0, -2.5]);
                     wordScale = interpolate(attack, [0, 1], [1.0, 1.04]);
                     wordShadow = preset.activeGlowFull;
@@ -261,7 +261,7 @@ export const ChillWordLyric: React.FC<ChillWordLyricProps> = ({ lyrics, mode, pr
                         easing: Easing.out(Easing.quad),
                       }
                     );
-                    wordOpacity = interpolate(settle, [0, 1], [1.0, 0.94]);
+                    wordOpacity = interpolate(settle, [0, 1], [1.0, 0.95]);
                     wordY = interpolate(settle, [0, 1], [-2.5, 0]);
                     wordScale = interpolate(settle, [0, 1], [1.04, 1.0]);
                     wordShadow = preset.activeGlowSoft;
@@ -289,7 +289,7 @@ export const ChillWordLyric: React.FC<ChillWordLyricProps> = ({ lyrics, mode, pr
         ) : null}
       </div>
 
-      {/* Câu sắp tới hiện mờ 0.22 ở bên dưới, cỡ chữ nhỏ hơn 15% */}
+      {/* Câu sắp tới hiện mờ 0.32 ở bên dưới, cỡ chữ nhỏ hơn 15% */}
       <div style={{ minHeight: 96, display: "flex", alignItems: "flex-start", width: "100%" }}>
         {next && nextOpacity > 0.005 ? (
           <div
@@ -304,7 +304,7 @@ export const ChillWordLyric: React.FC<ChillWordLyricProps> = ({ lyrics, mode, pr
               transform: `translateY(${nextTranslateY.toFixed(2)}px)`,
               textAlign: "left",
               textWrap: "balance",
-              textShadow: "0 2px 10px rgba(0, 0, 0, 0.45)",
+              textShadow: "0 3px 14px rgba(0, 0, 0, 0.78)",
             }}
           >
             {next.text}

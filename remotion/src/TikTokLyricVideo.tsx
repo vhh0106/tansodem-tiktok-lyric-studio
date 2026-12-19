@@ -77,7 +77,7 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
   const seriesBadge = job.show_series_badge !== false ? (job.series_badge || "").trim() : "";
 
   // Nếu Watermark ở bottom-safe (cách đáy 342px), đẩy nhẹ vùng visualizer lên 386px cho thoáng mắt
-  const bottomSafePad = showWatermark && watermarkPos === "bottom-safe" ? 386 : 370;
+  const bottomSafePad = showWatermark && watermarkPos === "bottom-safe" ? 420 : 380;
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#05070B", overflow: "hidden" }}>
@@ -102,7 +102,7 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
       {/* 4. Safe Zone chuẩn TikTok */}
       <AbsoluteFill
         style={{
-          paddingTop: 180,
+          paddingTop: 196,
           paddingRight: 150,
           paddingBottom: bottomSafePad,
           paddingLeft: 72,
@@ -117,11 +117,11 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
         <div
           style={{
             width: "100%",
-            minHeight: 82,
+            minHeight: 96,
             display: "flex",
             flexDirection: "column",
             justifyContent: "flex-start",
-            gap: 8,
+            gap: 12,
             opacity: mainContentOpacity,
             willChange: "opacity",
           }}
@@ -129,14 +129,21 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
           {seriesBadge ? (
             <div
               style={{
+                display: "inline-flex",
+                alignItems: "center",
+                width: "fit-content",
+                padding: "5px 14px",
+                borderRadius: 999,
+                backgroundColor: "rgba(255, 255, 255, 0.08)",
+                border: "1px solid rgba(255, 255, 255, 0.18)",
                 fontFamily: preset.uiFontFamily,
                 fontSize: 18,
-                fontWeight: 500,
+                fontWeight: 600,
                 letterSpacing: "3px",
                 textTransform: "uppercase",
                 color: preset.accentColor,
-                opacity: 0.7,
-                textShadow: "0 2px 10px rgba(0, 0, 0, 0.6)",
+                opacity: 0.92,
+                textShadow: "0 2px 10px rgba(0, 0, 0, 0.75)",
               }}
             >
               {seriesBadge}
@@ -150,7 +157,7 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
                   display: "flex",
                   alignItems: "flex-end",
                   gap: 4,
-                  height: 22,
+                  height: 26,
                   paddingBottom: 2,
                 }}
               >
@@ -158,27 +165,27 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
                   <div
                     key={i}
                     style={{
-                      width: 3,
-                      height: Number(h.toFixed(2)),
+                      width: 3.5,
+                      height: Number((h * 1.15).toFixed(2)),
                       borderRadius: 99,
                       backgroundColor: preset.accentColor,
                       boxShadow: preset.progressGlow,
-                      opacity: 0.88,
+                      opacity: 0.92,
                     }}
                   />
                 ))}
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
                 {job.songTitle ? (
                   <div
                     style={{
                       fontFamily: preset.uiFontFamily,
-                      fontSize: 28,
-                      fontWeight: 500,
-                      letterSpacing: "0.02em",
+                      fontSize: 34,
+                      fontWeight: 600,
+                      letterSpacing: "0.015em",
                       color: preset.metaTitleColor,
-                      textShadow: "0 2px 12px rgba(0, 0, 0, 0.65)",
+                      textShadow: "0 3px 16px rgba(0, 0, 0, 0.85)",
                       textWrap: "balance",
                     }}
                   >
@@ -190,11 +197,11 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
                     style={{
                       fontFamily: preset.artistFontFamily,
                       fontStyle: preset.artistFontStyle,
-                      fontSize: preset.artistFontStyle === "italic" ? 26 : 21,
+                      fontSize: preset.artistFontStyle === "italic" ? 28 : 24,
                       fontWeight: 400,
-                      letterSpacing: "0.03em",
+                      letterSpacing: "0.025em",
                       color: preset.metaArtistColor,
-                      textShadow: "0 2px 10px rgba(0, 0, 0, 0.6)",
+                      textShadow: "0 2px 14px rgba(0, 0, 0, 0.82)",
                     }}
                   >
                     {job.artist}

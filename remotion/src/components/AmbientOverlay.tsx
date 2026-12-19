@@ -63,10 +63,10 @@ export const AmbientOverlay: React.FC<AmbientOverlayProps> = ({ fx, preset, isDr
         id: i,
         x0: random(`rain-x-${i}`) * (width + 420) - 210,
         y0: random(`rain-y-${i}`) * (height + 200) - 100,
-        length: 28 + depth * 62,
-        width: 1.2 + depth * 1.3,
+        length: 24 + depth * 54,
+        width: 0.9 + depth * 0.95,
         speedY: 540 + depth * 700,
-        opacity: 0.11 + depth * 0.27,
+        opacity: 0.08 + depth * 0.19,
       });
     }
     return list;

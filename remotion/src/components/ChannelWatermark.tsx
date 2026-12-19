@@ -70,7 +70,7 @@ export const ChannelWatermark: React.FC<ChannelWatermarkProps> = ({
           position: "absolute",
           ...(isTopLeft
             ? { top: 175, left: 58 }
-            : { bottom: 342, left: 0, right: 0, display: "flex", justifyContent: "center" }),
+            : { bottom: 356, left: 0, right: 0, display: "flex", justifyContent: "center" }),
           opacity: finalOpacity,
           willChange: "opacity, transform",
         }}
