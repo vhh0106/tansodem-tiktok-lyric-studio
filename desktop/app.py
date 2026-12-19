@@ -32,12 +32,6 @@ import urllib.request
 from pathlib import Path
 from typing import Optional
 
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-if hasattr(sys.stderr, "reconfigure"):
-    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-
-
 def resolve_project_root() -> Path:
     """
     Xác định thư mục gốc dự án hoạt động cho cả:
@@ -60,6 +54,36 @@ def resolve_project_root() -> Path:
 
 PROJECT_ROOT = resolve_project_root()
 os.chdir(PROJECT_ROOT)
+
+
+def _ensure_safe_stdio() -> None:
+    """
+    Trong chế độ PyInstaller `--windowed` trên Windows (không có cửa sổ console),
+    `sys.stdout` và `sys.stderr` có giá trị `None`, khiến Uvicorn/logging báo lỗi
+    `AttributeError: 'NoneType' object has no attribute 'isatty'`.
+    """
+    if sys.stdout is None or sys.stderr is None:
+        try:
+            log_stream = open(PROJECT_ROOT / "desktop_app.log", "a", encoding="utf-8", errors="replace", buffering=1)
+        except Exception:
+            log_stream = open(os.devnull, "w", encoding="utf-8", errors="replace")
+        if sys.stdout is None:
+            sys.stdout = log_stream
+        if sys.stderr is None:
+            sys.stderr = log_stream
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+    if hasattr(sys.stderr, "reconfigure"):
+        try:
+            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+
+_ensure_safe_stdio()
 
 for p in (str(PROJECT_ROOT / "web"), str(PROJECT_ROOT / "scripts")):
     if p not in sys.path:
@@ -163,6 +187,8 @@ class EmbeddedServer:
             host=self.host,
             port=self.port,
             log_level="warning",
+            log_config=None,
+            use_colors=False,
             access_log=False,
         )
         self._server = uvicorn.Server(config)
