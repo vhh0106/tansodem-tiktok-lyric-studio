@@ -22,9 +22,10 @@ import os
 import re
 import sys
 import time
+import unicodedata
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple, Union
 
 import requests
 from dotenv import load_dotenv
@@ -41,7 +42,17 @@ TELEGRAM_API_BASE = "https://api.telegram.org"
 MAX_TELEGRAM_FILE_BYTES = int(49.5 * 1024 * 1024)  # 49.5 MB an toàn dưới ngưỡng 50 MB
 MESSAGE_SPACING_SECONDS = 0.6
 TEXT_TIMEOUT_SECONDS = 20
-UPLOAD_TIMEOUT_SECONDS = 120
+UPLOAD_TIMEOUT_SECONDS = (20, 300)  # 20s kết nối, 300s tải lên MP4 lớn
+
+
+def _ascii_safe_filename(name: str) -> str:
+    """Chuyển tên file tiếng Việt có dấu sang ASCII thuần cho header multipart Telegram (tránh lỗi urllib3/400)."""
+    p = Path(name)
+    stem = p.stem.replace("Đ", "D").replace("đ", "d")
+    stem = unicodedata.normalize("NFKD", stem).encode("ascii", "ignore").decode("ascii")
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-") or "tansodem_media"
+    ext = re.sub(r"[^A-Za-z0-9.]+", "", p.suffix)
+    return f"{stem[:90]}{ext}"
 
 
 def get_telegram_config() -> Dict[str, Any]:
@@ -86,7 +97,7 @@ def _api_post(
     method: str,
     data: Optional[Dict[str, Any]] = None,
     files: Optional[Dict[str, Any]] = None,
-    timeout: int = TEXT_TIMEOUT_SECONDS,
+    timeout: Union[int, float, Tuple[int, int]] = TEXT_TIMEOUT_SECONDS,
 ) -> Dict[str, Any]:
     """Gửi yêu cầu tới Telegram Bot API, tự thử lại 1 lần khi gặp HTTP 429 hoặc lỗi mạng tạm thời."""
     url = f"{TELEGRAM_API_BASE}/bot{bot_token}/{method}"
@@ -123,7 +134,7 @@ def _api_post(
         except requests.RequestException as exc:
             last_error = exc
             if attempt == 0:
-                time.sleep(1.2)
+                time.sleep(1.5)
                 continue
             raise RuntimeError(f"Lỗi mạng khi gọi Telegram `{method}`: {exc}") from exc
 
@@ -176,12 +187,13 @@ def _send_document(
         data["caption"] = caption_html
         data["parse_mode"] = "HTML"
 
+    upload_name = _ascii_safe_filename(file_path.name)
     with file_path.open("rb") as fh:
         _api_post(
             bot_token=bot_token,
             method="sendDocument",
             data=data,
-            files={"document": (file_path.name, fh, "application/octet-stream")},
+            files={"document": (upload_name, fh, "application/octet-stream")},
             timeout=UPLOAD_TIMEOUT_SECONDS,
         )
     return True, "sent"
@@ -348,13 +360,33 @@ def send_job_package(
         dur_part = f" · {dur:.1f}s" if dur > 0 else ""
         if on_log:
             on_log(f"[Telegram] 2/5 Đang tải lên MP4 gốc không nén ({size_mb:.1f} MB)...")
-        ok_doc, note = _send_document(
-            token,
-            chat_id,
-            mp4_path,
-            caption_html=f"🎬 <b>Video gốc 1080×1920</b> ({size_mb:.1f} MB{dur_part}) — Không nén",
-        )
-        sent_steps.append(f"video:{note}")
+        try:
+            ok_doc, note = _send_document(
+                token,
+                chat_id,
+                mp4_path,
+                caption_html=f"🎬 <b>Video gốc 1080×1920</b> ({size_mb:.1f} MB{dur_part}) — Không nén",
+            )
+            sent_steps.append(f"video:{note}")
+        except Exception as exc:
+            if on_log:
+                on_log(f"[Telegram] Lỗi tải lên Video MP4: {exc}")
+            sent_steps.append(f"video:failed({exc})")
+            try:
+                _send_message(
+                    token,
+                    chat_id,
+                    (
+                        f"⚠️ <b>Không tải lên được Video MP4 ({size_mb:.1f} MB)</b>\n"
+                        f"Lý do: <code>{html.escape(str(exc)[:220])}</code>\n"
+                        f"File trên máy tính: <code>{html.escape(str(mp4_path.resolve()))}</code>"
+                    ),
+                )
+            except Exception:
+                pass
+    else:
+        if on_log:
+            on_log(f"[Telegram] Cảnh báo: Không tìm thấy file Video MP4 để gửi ({mp4_path}).")
 
     # 3. File Ảnh bìa PNG gốc (sendDocument)
     cover_path = _resolve_output_path(output_files, "cover_path", "cover_filename") or _resolve_output_path(
@@ -365,13 +397,29 @@ def send_job_package(
         size_mb = cover_path.stat().st_size / (1024 * 1024)
         if on_log:
             on_log(f"[Telegram] 3/5 Đang tải lên Ảnh bìa PNG gốc ({size_mb:.2f} MB)...")
-        ok_cov, note = _send_document(
-            token,
-            chat_id,
-            cover_path,
-            caption_html=f"🖼️ <b>Ảnh bìa lưới 3 cột 1080×1920</b> ({size_mb:.2f} MB) — Không nén",
-        )
-        sent_steps.append(f"cover:{note}")
+        try:
+            ok_cov, note = _send_document(
+                token,
+                chat_id,
+                cover_path,
+                caption_html=f"🖼️ <b>Ảnh bìa lưới 3 cột 1080×1920</b> ({size_mb:.2f} MB) — Không nén",
+            )
+            sent_steps.append(f"cover:{note}")
+        except Exception as exc:
+            if on_log:
+                on_log(f"[Telegram] Lỗi tải lên Ảnh bìa PNG: {exc}")
+            sent_steps.append(f"cover:failed({exc})")
+            try:
+                _send_message(
+                    token,
+                    chat_id,
+                    (
+                        f"⚠️ <b>Không tải lên được Ảnh bìa PNG ({size_mb:.2f} MB)</b>\n"
+                        f"Lý do: <code>{html.escape(str(exc)[:220])}</code>"
+                    ),
+                )
+            except Exception:
+                pass
 
     # 4 & 5. Caption + Hashtag và Bình luận ghim tách riêng để Copy 1 chạm
     caption_block, pinned_comment = _extract_caption_and_comment(job_data, output_files)
