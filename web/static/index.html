@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tần Số Đêm (@tansodem.fm) — Studio Pro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            bg: '#090b10',
+            surface: '#11141d',
+            card: '#161a26',
+            border: '#242a3b',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background: #090b10; color: #e5e7eb; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: #2d354c; border-radius: 99px; }
+    .drop-active { border-color: #38bdf8 !important; background: rgba(56, 189, 248, 0.12) !important; }
+    .cover-grid-crop { aspect-ratio: 3 / 4; overflow: hidden; }
+    .cover-grid-crop img { width: 100%; height: 100%; object-fit: cover; object-position: center 48%; transform: scale(1.16); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- 1. Thanh tiêu đề trên cùng: Thương hiệu + Trạng thái phần cứng + Eco Mode -->
+  <header class="border-b border-border bg-surface/95 backdrop-blur px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400/80 to-indigo-500/80 flex items-center justify-center text-sm font-bold text-white shadow">FM</div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm font-semibold text-white tracking-tight">Tần Số Đêm — Studio Pro</h1>
+          <span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-[11px] text-sky-300 font-medium">@tansodem.fm</span>
+        </div>
+        <p class="text-[11px] text-slate-400">Batch Queue · -14 LUFS Master · Cover 3:4 · Pre-bundle Engine</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2.5 text-xs">
+      <div id="hwBadge" class="px-2.5 py-1.5 rounded-lg bg-card border border-border text-slate-200 font-mono text-[11px]">
+        Đang đọc phần cứng...
+      </div>
+      <button id="btnDetectHw" type="button" class="px-2.5 py-1.5 rounded-lg bg-card hover:bg-slate-800 border border-border text-slate-300">
+        ⚙️ Dò lại phần cứng
+      </button>
+      <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-card border border-border text-slate-300 cursor-pointer select-none">
+        <input id="ecoToggle" type="checkbox" class="accent-emerald-400" />
+        <span>Chế độ êm máy (50% luồng)</span>
+      </label>
+      <div id="envBadges" class="hidden xl:flex items-center gap-1.5"></div>
+    </div>
+  </header>
+
+  <!-- 2. Thanh Hàng đợi ngang (Batch Queue Bar) -->
+  <section class="border-b border-border bg-surface/70 px-5 py-3 space-y-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer shadow shadow-sky-500/20">
+          + Nạp nhiều bài
+          <input id="queueUploadInput" type="file" multiple accept=".mp3,.wav,.mp4,.mov,.jpg,.jpeg,.png,.webp,.txt" class="hidden" />
+        </label>
+        <button id="btnToggleLinkBox" type="button" class="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 font-medium text-xs">
+          🔗 Dán Link TikTok / YouTube / SoundCloud
+        </button>
+        <button id="btnAnalyzeAll" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/40 text-indigo-200 font-medium text-xs">
+          🔍 Phân tích tất cả (<span id="pendingCount">0</span>)
+        </button>
+        <button id="btnGridRotate" type="button" class="px-3 py-1.5 rounded-xl bg-card hover:bg-slate-800 border border-border text-slate-200 text-xs">
+          🎨 Xoay vòng lưới 3 cột
+        </button>
+        <button id="btnToggleSchedule" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-medium text-xs">
+          📅 Lịch 15 Ngày (Lưới 3 cột)
+        </button>
+        <button id="btnClearDone" type="button" class="px-2.5 py-1.5 rounded-xl bg-card hover:bg-slate-800 border border-border text-slate-400 hover:text-slate-200 text-xs">
+          🧹 Dọn bài đã xong
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Bộ chuyển chế độ 1080p vs Nháp 720p -->
+        <div class="flex items-center bg-card border border-border rounded-xl p-0.5 text-xs">
+          <button type="button" id="qFinalBtn" class="px-2.5 py-1 rounded-lg bg-emerald-500/25 text-emerald-200 font-medium">Chuẩn TikTok 1080p</button>
+          <button type="button" id="qDraftBtn" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white">Nháp nhanh 720p</button>
+        </div>
+        <div class="flex items-center gap-1 bg-card border border-border rounded-xl px-2 py-1 text-xs" title="Ghi đè số luồng render (để trống = tự động)">
+          <span class="text-slate-400 text-[11px]">Luồng:</span>
+          <input id="concurrencyOverride" type="number" min="1" max="16" placeholder="Auto" class="w-12 bg-transparent text-white text-center text-xs focus:outline-none" />
+        </div>
+        <button id="btnRenderAll" type="button" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 hover:opacity-95 text-slate-950 font-semibold text-xs shadow">
+          ▶ Xuất toàn bộ hàng đợi
+        </button>
+      </div>
+    </div>
+
+    <!-- Ngăn kéo: Dán 1 hoặc nhiều Link TikTok / YouTube / SoundCloud -->
+    <div id="linkDownloadDrawer" class="hidden bg-card border border-cyan-500/35 rounded-xl p-3 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-xs font-semibold text-cyan-200">🔗 Dán 1 hoặc nhiều Link (mỗi dòng 1 link — MP3 256kbps tự tách qua yt-dlp + FFmpeg)</span>
+        <button id="btnUpdateYtdlp" type="button" class="px-2.5 py-1 rounded-lg bg-surface hover:bg-slate-800 border border-border text-[11px] text-slate-300">
+          ⬆ Cập nhật yt-dlp
+        </button>
+      </div>
+      <textarea id="urlsTextarea" rows="3" placeholder="https://vt.tiktok.com/ZS...&#10;https://www.youtube.com/watch?v=...&#10;https://soundcloud.com/..." class="w-full bg-surface border border-border focus:border-cyan-400 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none"></textarea>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-4">
+          <label class="flex items-center gap-1.5 text-slate-200 cursor-pointer">
+            <input id="dlAutoMatch" type="checkbox" checked class="accent-cyan-400" />
+            <span>Tự khớp Lịch 15 ngày</span>
+          </label>
+          <label class="flex items-center gap-1.5 text-slate-200 cursor-pointer">
+            <input id="dlAutoAnalyze" type="checkbox" class="accent-cyan-400" />
+            <span>Tự động phân tích lời ngay sau khi tải</span>
+          </label>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span id="dlLiveStatus" class="text-[11px] text-cyan-300 font-mono"></span>
+          <button id="btnDownloadUrls" type="button" class="px-3.5 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-slate-950 font-semibold text-xs">
+            ⬇ Tải MP3 vào Hàng đợi
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Thanh tiến độ tổng của lô -->
+    <div id="batchProgressWrap" class="hidden items-center gap-3 text-xs">
+      <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+        <div id="batchProgressBar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+      </div>
+      <span id="batchProgressLabel" class="font-mono text-sky-300 whitespace-nowrap">0%</span>
+    </div>
+
+    <!-- Dãy thẻ bài hát cuộn ngang -->
+    <div id="queueCards" class="flex items-stretch gap-2.5 overflow-x-auto scroll-thin pb-1 min-h-[70px]">
+      <div class="w-full text-center text-xs text-slate-500 py-5 border border-dashed border-border rounded-xl">
+        Hàng đợi trống — Bấm <b>"+ Nạp nhiều bài"</b> hoặc <b>"🔗 Dán Link"</b> để tải nhạc từ TikTok / YouTube / SoundCloud.
+      </div>
+    </div>
+
+    <!-- Ngăn kéo: Bảng Lịch 15 Ngày (Lưới 3 cột mô phỏng Profile TikTok) -->
+    <div id="scheduleDrawer" class="hidden border-t border-border pt-3 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-xs font-semibold text-amber-200 uppercase tracking-wider">📅 Lịch phát sóng 15 Ngày — Lưới 3 cột kênh Tần Số Đêm (@tansodem.fm)</h3>
+          <p class="text-[11px] text-slate-400">Cột 1: Rainy Night (xanh đêm) · Cột 2: Warm Sunset (cam trầm) · Cột 3: Minimal Film (xám phim)</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <button id="btnMatchSchedule" type="button" class="px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-medium">
+            🔄 Tự khớp &amp; Sắp xếp hàng đợi
+          </button>
+          <a href="/api/schedule/export-csv" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-medium">
+            📊 Tải bảng lịch CSV (Excel/Sheets)
+          </a>
+          <button id="btnExtendCycle" type="button" class="px-3 py-1.5 rounded-lg bg-card hover:bg-slate-800 border border-border text-slate-200">
+            + Thêm chu kỳ 3 cột mới
+          </button>
+        </div>
+      </div>
+      <div id="scheduleGridContainer" class="space-y-4 max-h-[420px] overflow-y-auto scroll-thin pr-1"></div>
+    </div>
+  </section>
+
+  <!-- 3. Bố cục 3 cột chính -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 max-w-[1720px] w-full mx-auto">
+
+    <!-- CỘT 1: Cấu hình bài đang chọn (Series, Audio Master, Brand & Outro) -->
+    <section class="lg:col-span-3 bg-card border border-border rounded-2xl p-4 flex flex-col gap-3.5 overflow-y-auto scroll-thin max-h-[calc(100vh-230px)]">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-semibold text-white uppercase tracking-wider">1. Cấu hình bài đang chọn</h2>
+        <button id="btnSaveConfig" type="button" class="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-xs font-medium">Lưu cấu hình</button>
+      </div>
+
+      <!-- Tên bài & Ca sĩ -->
+      <div class="grid grid-cols-1 gap-2">
+        <input id="songTitle" type="text" placeholder="Tên bài hát" class="w-full bg-surface border border-border rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-sky-400" />
+        <input id="artist" type="text" placeholder="Ca sĩ" class="w-full bg-surface border border-border rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-sky-400" />
+      </div>
+
+      <!-- Preset & Nguồn nền & Kiểu chữ -->
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Preset giao diện</label>
+          <select id="presetSelect" class="w-full bg-surface border border-border rounded-lg px-2 py-1.5 text-white">
+            <option value="auto">✨ Tự động</option>
+            <option value="rainy-night">🌧️ Rainy Night</option>
+            <option value="warm-sunset">🌅 Warm Sunset</option>
+            <option value="minimal-film">🎞️ Minimal Film</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Nguồn nền</label>
+          <select id="bgSourceSelect" class="w-full bg-surface border border-border rounded-lg px-2 py-1.5 text-white">
+            <option value="auto">Tự động (Auto)</option>
+            <option value="unsplash">Unsplash</option>
+            <option value="pixabay">Pixabay Video</option>
+            <option value="local">Kho nội bộ</option>
+            <option value="upload">File đã nạp</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Hiệu ứng chữ</label>
+          <select id="lyricModeSelect" class="w-full bg-surface border border-border rounded-lg px-2 py-1.5 text-white">
+            <option value="word-glow">Sáng từng từ</option>
+            <option value="line-fade">Mờ từng câu</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Offset lời (giây)</label>
+          <input id="offsetInput" type="number" step="0.02" value="-0.18" class="w-full bg-surface border border-border rounded-lg px-2 py-1.5 text-white text-right font-mono" />
+        </div>
+      </div>
+
+      <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+        <input id="showVisualizer" type="checkbox" checked class="accent-sky-400" />
+        <span>Hiển thị sóng nhạc đối xứng</span>
+      </label>
+
+      <!-- Series & Ảnh bìa lưới 3 cột -->
+      <div class="bg-surface border border-border rounded-xl p-3 space-y-2.5 text-xs">
+        <div class="font-semibold text-sky-300 text-[11px] uppercase tracking-wider">Series &amp; Ảnh bìa 3:4</div>
+        <div class="grid grid-cols-3 gap-2">
+          <div class="col-span-2">
+            <label class="block text-[11px] text-slate-400 mb-1">Chọn Series</label>
+            <select id="seriesSelect" class="w-full bg-card border border-border rounded-lg px-2 py-1.5 text-white"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Tập số</label>
+            <input id="episodeInput" type="number" min="1" placeholder="Auto" class="w-full bg-card border border-border rounded-lg px-2 py-1.5 text-white text-center font-mono" />
+          </div>
+        </div>
+
+        <div id="requesterWrap" class="hidden">
+          <label class="block text-[11px] text-slate-400 mb-1">Người yêu cầu (gửi tặng)</label>
+          <input id="requesterInput" type="text" placeholder="VD: Gửi tặng bạn @minhanh" class="w-full bg-card border border-border rounded-lg px-2.5 py-1.5 text-white" />
+        </div>
+
+        <div class="flex items-center justify-between">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="showSeriesBadge" type="checkbox" checked class="accent-sky-400" />
+            <span>Hiện nhãn Series</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="exportCover" type="checkbox" checked class="accent-sky-400" />
+            <span>Xuất ảnh bìa 3:4</span>
+          </label>
+        </div>
+
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Câu quote ảnh bìa (trống = tự trích &lt;45 ký tự)</label>
+          <input id="coverQuoteInput" type="text" placeholder="Tự trích câu hát ngắn nhất..." class="w-full bg-card border border-border rounded-lg px-2.5 py-1.5 text-white" />
+        </div>
+      </div>
+
+      <!-- Xử lý âm thanh chuẩn phòng thu -->
+      <div class="bg-surface border border-border rounded-xl p-3 space-y-2.5 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-emerald-300 text-[11px] uppercase tracking-wider">Xử lý âm thanh</span>
+          <label class="flex items-center gap-1.5 cursor-pointer text-[11px]">
+            <input id="enableAudioMaster" type="checkbox" checked class="accent-emerald-400" />
+            <span>Chuẩn -14 LUFS</span>
+          </label>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Fade-in (s)</label>
+            <input id="fadeInInput" type="number" step="0.1" min="0" max="5" value="0.8" class="w-full bg-card border border-border rounded-lg px-2 py-1 text-white font-mono" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Fade-out (s)</label>
+            <input id="fadeOutInput" type="number" step="0.1" min="0" max="8" value="2.2" class="w-full bg-card border border-border rounded-lg px-2 py-1 text-white font-mono" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Âm nền không gian</label>
+          <select id="ambientTypeSelect" class="w-full bg-card border border-border rounded-lg px-2 py-1.5 text-white">
+            <option value="auto">Tự động theo Preset</option>
+            <option value="rain">🌧️ Tiếng mưa (rain)</option>
+            <option value="vinyl">💿 Đĩa than (vinyl)</option>
+            <option value="waves">🌊 Sóng biển (waves)</option>
+            <option value="none">🔇 Tắt âm nền</option>
+          </select>
+        </div>
+        <div>
+          <div class="flex items-center justify-between text-[11px] mb-1">
+            <span class="text-slate-400">Độ lớn âm nền: <b id="ambVolPct" class="text-white">12%</b></span>
+            <span id="ambVolLabel" class="text-sky-300">Vừa chill</span>
+          </div>
+          <input id="ambientVolSlider" type="range" min="0" max="35" step="1" value="12" class="w-full accent-sky-400" />
+        </div>
+      </div>
+
+      <!-- Nhóm thu gọn: Thương hiệu & Outro -->
+      <details class="bg-surface border border-border rounded-xl p-3 text-xs">
+        <summary class="cursor-pointer select-none font-semibold text-amber-300 text-[11px] uppercase tracking-wider">
+          Thương hiệu &amp; Màn hình kết Outro
+        </summary>
+        <div class="mt-3 space-y-2.5">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Handle kênh (@)</label>
+            <input id="brandHandle" type="text" value="@tansodem.fm" class="w-full bg-card border border-border rounded-lg px-2.5 py-1.5 text-white" />
+          </div>
+          <div class="grid grid-cols-2 gap-2 items-center">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="brandShowWm" type="checkbox" checked class="accent-amber-400" />
+              <span>Hiện Watermark</span>
+            </label>
+            <select id="brandWmPos" class="bg-card border border-border rounded-lg px-2 py-1 text-white text-[11px]">
+              <option value="bottom-safe">Giữa dưới (Safe)</option>
+              <option value="top-left">Góc trên trái</option>
+            </select>
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] text-slate-400">
+              <span>Độ mờ Watermark</span><span id="wmOpVal">0.38</span>
+            </div>
+            <input id="brandWmOpacity" type="range" min="0.15" max="0.65" step="0.01" value="0.38" class="w-full accent-amber-400" />
+          </div>
+          <div class="grid grid-cols-2 gap-2 items-center">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="brandShowOutro" type="checkbox" checked class="accent-amber-400" />
+              <span>Hiện Outro CTA</span>
+            </label>
+            <div class="flex items-center gap-1">
+              <span class="text-[11px] text-slate-400">Giây:</span>
+              <input id="brandOutroDur" type="number" min="1.5" max="3.5" step="0.1" value="2.2" class="w-16 bg-card border border-border rounded px-1.5 py-0.5 text-white font-mono text-right" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Câu kết Outro</label>
+            <textarea id="brandOutroText" rows="2" class="w-full bg-card border border-border rounded-lg px-2 py-1.5 text-white text-xs"></textarea>
+            <div class="flex flex-wrap gap-1 mt-1">
+              <button type="button" onclick="setOutroSuggestion('rainy-night')" class="px-1.5 py-0.5 rounded bg-card border border-border text-[10px] text-sky-300 hover:bg-slate-800">Gợi ý Đêm</button>
+              <button type="button" onclick="setOutroSuggestion('warm-sunset')" class="px-1.5 py-0.5 rounded bg-card border border-border text-[10px] text-amber-300 hover:bg-slate-800">Gợi ý Chiều</button>
+              <button type="button" onclick="setOutroSuggestion('minimal-film')" class="px-1.5 py-0.5 rounded bg-card border border-border text-[10px] text-slate-300 hover:bg-slate-800">Gợi ý Phim</button>
+            </div>
+          </div>
+          <button id="btnBrandApplyAll" type="button" class="w-full py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-medium text-xs">
+            💾 Lưu mặc định &amp; Áp dụng cho cả hàng đợi
+          </button>
+        </div>
+      </details>
+    </section>
+
+    <!-- CỘT 2: Duyệt lời tiếng Việt, Nghe thử Audio Master & Đổi nền -->
+    <section class="lg:col-span-5 bg-card border border-border rounded-2xl p-4 flex flex-col gap-3 max-h-[calc(100vh-230px)]">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <button id="btnPrevJob" type="button" class="px-2 py-1 rounded-lg bg-surface hover:bg-slate-800 border border-border text-xs text-slate-300">← Bài trước</button>
+          <button id="btnNextJob" type="button" class="px-2 py-1 rounded-lg bg-surface hover:bg-slate-800 border border-border text-xs text-slate-300">Bài tiếp cần duyệt →</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btnAddLine" type="button" class="px-2.5 py-1 rounded-lg bg-surface hover:bg-slate-800 border border-border text-xs text-slate-200">+ Câu</button>
+          <button id="btnSaveLyrics" type="button" class="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs">Lưu lời</button>
+        </div>
+      </div>
+
+      <!-- Khung xem trước nền & Đổi nền tức thì -->
+      <div class="flex items-center gap-3 bg-surface border border-border rounded-xl p-2.5">
+        <div id="bgPreviewBox" class="w-14 h-20 rounded-lg overflow-hidden bg-slate-900 border border-border flex items-center justify-center shrink-0 text-[10px] text-slate-500">Nền</div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span id="bgTypeBadge" class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[11px] font-medium">-</span>
+            <span id="audioStatsBadge" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[11px] font-mono">LUFS: -</span>
+          </div>
+          <p id="bgCredit" class="text-[11px] text-slate-400 truncate mt-1">Chọn 1 bài ở Hàng đợi trên cùng để duyệt.</p>
+          <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+            <button id="btnRemasterAudio" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-medium">
+              🎧 Áp dụng &amp; Nghe thử âm thanh
+            </button>
+            <button id="btnRefreshBg" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-xs">
+              🔄 Đổi nền khác
+            </button>
+            <label class="px-2 py-1 rounded-lg bg-card hover:bg-slate-800 border border-border text-slate-300 text-xs cursor-pointer">
+              📁 Nền riêng
+              <input id="customBgInput" type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.mov" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Trình phát âm thanh đồng bộ -->
+      <div class="bg-surface border border-border rounded-xl px-3 py-2">
+        <audio id="audioPlayer" controls class="w-full h-9"></audio>
+      </div>
+
+      <!-- Danh sách câu lời (bảo toàn words[]) -->
+      <div class="text-[11px] text-slate-400 flex items-center justify-between px-1">
+        <span>Sửa dấu giữ nguyên số từ → bảo toàn 100% mốc từng từ (word-glow).</span>
+        <span id="lyricCount">0 câu</span>
+      </div>
+      <div id="lyricsEditor" class="flex-1 overflow-y-auto scroll-thin space-y-2 pr-1">
+        <div class="text-center text-xs text-slate-500 py-14">Nạp bài ở thanh Hàng đợi phía trên rồi bấm "Phân tích tất cả".</div>
+      </div>
+    </section>
+
+    <!-- CỘT 3: Thành phẩm (Video 9:16, Ảnh bìa 9:16 vs 3:4, Caption + Reroll) -->
+    <section class="lg:col-span-4 bg-card border border-border rounded-2xl p-4 flex flex-col gap-3 overflow-y-auto scroll-thin max-h-[calc(100vh-230px)]">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-xs font-semibold text-white uppercase tracking-wider">3. Xuất bài lẻ &amp; Thành phẩm</h2>
+        <div class="flex items-center gap-1.5">
+          <button id="btnStudio" type="button" class="px-2 py-1 rounded-lg bg-surface hover:bg-slate-800 border border-border text-[11px] text-slate-300">🎬 Studio</button>
+          <button id="btnOpenOutput" type="button" class="px-2 py-1 rounded-lg bg-surface hover:bg-slate-800 border border-border text-[11px] text-slate-300">📂 output/</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btnRenderOneFinal" type="button" class="py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs shadow">
+          ▶ Xuất 1080p + Bìa
+        </button>
+        <button id="btnRenderOneDraft" type="button" class="py-2 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-xs">
+          ⚡ Xuất nháp 720p
+        </button>
+      </div>
+
+      <!-- Tiến độ & Thời gian render bài hiện tại -->
+      <div class="bg-surface border border-border rounded-xl p-2.5 space-y-1.5 text-xs">
+        <div class="flex items-center justify-between">
+          <span id="jobRenderStage" class="text-slate-300 truncate">Sẵn sàng</span>
+          <span id="jobRenderPct" class="font-mono text-sky-300 font-semibold">0%</span>
+        </div>
+        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+          <div id="jobRenderBar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <details class="text-[11px] text-slate-400">
+          <summary class="cursor-pointer hover:text-slate-200">Log chi tiết hệ thống</summary>
+          <pre id="systemLogs" class="mt-1.5 p-2 bg-black/50 rounded-lg max-h-28 overflow-y-auto scroll-thin text-[10px] font-mono text-slate-300 whitespace-pre-wrap"></pre>
+        </details>
+      </div>
+
+      <!-- Xem trước Video & Ảnh bìa (9:16 vs Mô phỏng lưới 3:4 TikTok) -->
+      <div class="grid grid-cols-2 gap-3">
+        <!-- Video Preview -->
+        <div class="bg-surface border border-border rounded-xl p-2 flex flex-col gap-2">
+          <div class="text-[11px] font-semibold text-slate-300 text-center">Video thành phẩm</div>
+          <div class="mx-auto w-full max-w-[165px] aspect-[9/16] bg-black rounded-lg overflow-hidden border border-border flex items-center justify-center">
+            <video id="resultVideo" controls playsinline class="w-full h-full object-cover hidden"></video>
+            <span id="noVideoHint" class="text-[10px] text-slate-500 text-center px-2">Chưa xuất video</span>
+          </div>
+          <a id="btnDownloadVideo" href="#" class="hidden text-center py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-[11px]">⬇ Tải MP4</a>
+        </div>
+
+        <!-- Cover Preview -->
+        <div class="bg-surface border border-border rounded-xl p-2 flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[11px] font-semibold text-slate-300">Ảnh bìa</span>
+            <button id="btnToggleCoverView" type="button" class="text-[10px] px-1.5 py-0.5 rounded bg-card border border-border text-sky-300 hover:bg-slate-800">Lưới 3:4</button>
+          </div>
+          <div id="coverFrameWrap" class="mx-auto w-full max-w-[165px] aspect-[9/16] bg-black rounded-lg overflow-hidden border border-border flex items-center justify-center relative">
+            <img id="resultCover" class="w-full h-full object-cover hidden" />
+            <span id="noCoverHint" class="text-[10px] text-slate-500 text-center px-2">Chưa xuất ảnh bìa</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1">
+            <a id="btnDownloadCover" href="#" class="hidden text-center py-1 rounded-lg bg-indigo-500/30 hover:bg-indigo-500/40 text-indigo-200 text-[10px] font-medium">⬇ Tải PNG</a>
+            <button id="btnRenderCoverOnly" type="button" class="col-span-2 py-1 rounded-lg bg-card hover:bg-slate-800 border border-border text-slate-300 text-[10px]">🖼 Xuất lại bìa (~2s)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gợi ý âm thanh gốc TikTok gắn ẩn 1-3% (chỉ hiện khi có tiktok_sound_hint) -->
+      <div id="tiktokSoundHintBox" class="hidden bg-sky-950/50 border border-sky-400/40 rounded-xl p-2.5 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-semibold text-sky-300">🎵 Âm thanh gốc TikTok gợi ý gắn ẩn 1–3%:</span>
+          <button type="button" onclick="copyText('tiktokSoundHintText')" class="text-[10px] px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200">Copy</button>
+        </div>
+        <p id="tiktokSoundHintText" class="text-xs text-sky-100 mt-1 break-words"></p>
+      </div>
+
+      <!-- Caption / Hashtag / Bình luận ghim + Reroll -->
+      <div id="captionBox" class="hidden space-y-2 text-xs">
+        <div class="bg-surface border border-border rounded-xl p-2.5">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-semibold text-sky-300">Caption 1 (Series + Tối giản)</span>
+            <button type="button" onclick="copyText('cap1')" class="text-[10px] px-2 py-0.5 rounded bg-card border border-border text-slate-200">Copy</button>
+          </div>
+          <p id="cap1" class="text-xs text-slate-200 whitespace-pre-wrap"></p>
+        </div>
+        <div class="bg-surface border border-border rounded-xl p-2.5">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-semibold text-sky-300">Caption 2 (Trích lời)</span>
+            <button type="button" onclick="copyText('cap2')" class="text-[10px] px-2 py-0.5 rounded bg-card border border-border text-slate-200">Copy</button>
+          </div>
+          <p id="cap2" class="text-xs text-slate-200 whitespace-pre-wrap"></p>
+        </div>
+        <div class="bg-surface border border-border rounded-xl p-2.5">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-semibold text-amber-300">Hashtag SEO</span>
+            <button type="button" onclick="copyText('capTags')" class="text-[10px] px-2 py-0.5 rounded bg-card border border-border text-slate-200">Copy</button>
+          </div>
+          <p id="capTags" class="text-xs text-amber-200/90 break-words"></p>
+        </div>
+        <div class="bg-surface border border-border rounded-xl p-2.5">
+          <div class="flex items-center justify-between mb-1 gap-1">
+            <span class="text-[11px] font-semibold text-emerald-300">Bình luận ghim (20 mẫu)</span>
+            <div class="flex items-center gap-1">
+              <button id="btnRerollComment" type="button" class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200">🎲 Đổi câu</button>
+              <button type="button" onclick="copyText('capPin')" class="text-[10px] px-2 py-0.5 rounded bg-card border border-border text-slate-200">Copy</button>
+            </div>
+          </div>
+          <p id="capPin" class="text-xs text-slate-200 whitespace-pre-wrap"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Tìm nhanh 3-5 bản phối cho 1 Ngày trong Lịch 15 Ngày -->
+  <div id="quickSearchModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-card border border-border rounded-2xl w-full max-w-2xl p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 id="qsModalTitle" class="text-sm font-semibold text-white">🔍 Tìm nhanh bản phối</h3>
+        <button type="button" onclick="closeQuickSearch()" class="text-slate-400 hover:text-white text-sm px-2">✕</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <input id="qsQueryInput" type="text" class="flex-1 bg-surface border border-border focus:border-sky-400 rounded-lg px-3 py-2 text-xs text-white focus:outline-none" placeholder="Nhập tên bài + ca sĩ + lofi/acoustic..." />
+        <button id="qsSearchBtn" type="button" class="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs">Tìm lại</button>
+      </div>
+      <div id="qsResultsList" class="space-y-2 max-h-[380px] overflow-y-auto scroll-thin pr-1"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-5 right-5 hidden px-4 py-2.5 rounded-xl bg-slate-900 border border-sky-400/50 text-xs text-white shadow-xl z-50"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    let bootstrapData = null;
+    let queueSnap = { items: [], is_rendering: false, is_analyzing: false, stop_after_current: false, logs: [] };
+    let selectedJobId = null;
+    let selectedJobDetail = null;
+    let renderQuality = 'final';
+    let coverGridMode = false;
+
+    const PRESET_DOT = {
+      'rainy-night': 'bg-sky-400',
+      'warm-sunset': 'bg-amber-400',
+      'minimal-film': 'bg-zinc-200',
+    };
+    const STATUS_BADGE = {
+      pending: ['Chờ phân tích', 'bg-slate-700 text-slate-200'],
+      analyzing: ['Đang phân tích', 'bg-indigo-500/30 text-indigo-200'],
+      ready: ['Sẵn sàng', 'bg-sky-500/25 text-sky-200'],
+      queued_render: ['Chờ xuất', 'bg-amber-500/25 text-amber-200'],
+      rendering: ['Đang xuất', 'bg-emerald-500/30 text-emerald-200'],
+      done: ['Hoàn tất', 'bg-emerald-500 text-slate-950 font-semibold'],
+      error: ['Lỗi', 'bg-rose-500/30 text-rose-200'],
+    };
+
+    function showToast(msg, isErr = false) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 px-4 py-2.5 rounded-xl text-xs text-white shadow-xl z-50 border ${isErr ? 'bg-rose-950 border-rose-500/60' : 'bg-slate-900 border-sky-400/50'}`;
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function copyText(id) {
+      const txt = $(id).textContent || '';
+      navigator.clipboard.writeText(txt).then(() => showToast('Đã copy vào bộ nhớ tạm!'));
+    }
+
+    function updateAmbVolLabel(pct) {
+      $('ambVolPct').textContent = `${pct}%`;
+      if (pct <= 0) $('ambVolLabel').textContent = 'Tắt';
+      else if (pct <= 8) $('ambVolLabel').textContent = 'Rất nhẹ';
+      else if (pct <= 18) $('ambVolLabel').textContent = 'Vừa chill';
+      else $('ambVolLabel').textContent = 'Rõ nét';
+    }
+    $('ambientVolSlider').addEventListener('input', (e) => updateAmbVolLabel(Number(e.target.value)));
+    $('brandWmOpacity').addEventListener('input', (e) => { $('wmOpVal').textContent = Number(e.target.value).toFixed(2); });
+
+    function setOutroSuggestion(presetId) {
+      const map = (bootstrapData && bootstrapData.default_outro_by_preset) || {};
+      if (map[presetId]) $('brandOutroText').value = map[presetId];
+    }
+
+    function renderHwBadge(hw) {
+      if (!hw) return;
+      const mode = hw.has_gpu ? `GPU: ${hw.gpu_name}` : `CPU (${hw.cpu_cores} cores)`;
+      $('hwBadge').textContent = `${mode} | ${hw.recommended_concurrency} luồng | ${hw.gl}`;
+    }
+
+    function populateSeriesDropdown(counters) {
+      const cfg = (bootstrapData && bootstrapData.series_config) || {};
+      const sel = $('seriesSelect');
+      const prevVal = sel.value || 'none';
+      sel.innerHTML = Object.values(cfg).map((s) => {
+        const nextEp = s.id === 'none' ? '' : ` (tập kế: #${String((counters[s.id] || 0) + 1).padStart(2, '0')})`;
+        return `<option value="${s.id}">${s.name}${nextEp}</option>`;
+      }).join('');
+      sel.value = prevVal;
+    }
+
+    $('seriesSelect').addEventListener('change', () => {
+      const sid = $('seriesSelect').value;
+      $('requesterWrap').classList.toggle('hidden', sid !== 'theo-yeu-cau');
+      const info = bootstrapData && bootstrapData.series_config && bootstrapData.series_config[sid];
+      if (info && info.suggested_preset) {
+        $('presetSelect').value = info.suggested_preset;
+      }
+    });
+
+    // Quality toggle
+    $('qFinalBtn').addEventListener('click', () => {
+      renderQuality = 'final';
+      $('qFinalBtn').className = 'px-2.5 py-1 rounded-lg bg-emerald-500/25 text-emerald-200 font-medium';
+      $('qDraftBtn').className = 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white';
+    });
+    $('qDraftBtn').addEventListener('click', () => {
+      renderQuality = 'draft';
+      $('qDraftBtn').className = 'px-2.5 py-1 rounded-lg bg-sky-500/25 text-sky-200 font-medium';
+      $('qFinalBtn').className = 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white';
+    });
+
+    // Cover 9:16 vs 3:4 simulation toggle
+    $('btnToggleCoverView').addEventListener('click', () => {
+      coverGridMode = !coverGridMode;
+      const wrap = $('coverFrameWrap');
+      if (coverGridMode) {
+        wrap.className = 'mx-auto w-full max-w-[165px] cover-grid-crop bg-black rounded-lg border border-sky-400/60 flex items-center justify-center relative';
+        $('btnToggleCoverView').textContent = 'Full 9:16';
+      } else {
+        wrap.className = 'mx-auto w-full max-w-[165px] aspect-[9/16] bg-black rounded-lg overflow-hidden border border-border flex items-center justify-center relative';
+        $('btnToggleCoverView').textContent = 'Lưới 3:4';
+      }
+    });
+
+    function renderQueueCards() {
+      const items = queueSnap.items || [];
+      const pendingCount = items.filter(x => x.status === 'pending' || x.status === 'error').length;
+      $('pendingCount').textContent = pendingCount;
+
+      // Batch render button state
+      const btnAll = $('btnRenderAll');
+      if (queueSnap.is_rendering) {
+        btnAll.textContent = queueSnap.stop_after_current ? '⏳ Đang dừng sau bài hiện tại...' : '⏹ Dừng sau bài hiện tại';
+        btnAll.className = 'px-3.5 py-1.5 rounded-xl bg-rose-500/90 hover:bg-rose-400 text-white font-semibold text-xs shadow';
+      } else {
+        btnAll.textContent = '▶ Xuất toàn bộ hàng đợi';
+        btnAll.className = 'px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 hover:opacity-95 text-slate-950 font-semibold text-xs shadow';
+      }
+
+      // Batch overall progress
+      const activeBatch = items.filter(x => ['queued_render', 'rendering', 'done'].includes(x.status));
+      if (queueSnap.is_rendering && activeBatch.length > 0) {
+        const totalPct = Math.round(activeBatch.reduce((a, b) => a + (b.status === 'done' ? 100 : (b.progress || 0)), 0) / activeBatch.length);
+        $('batchProgressWrap').classList.remove('hidden');
+        $('batchProgressWrap').classList.add('flex');
+        $('batchProgressBar').style.width = `${totalPct}%`;
+        $('batchProgressLabel').textContent = `Tổng lô: ${totalPct}%`;
+      } else {
+        $('batchProgressWrap').classList.add('hidden');
+      }
+
+      $('systemLogs').textContent = (queueSnap.logs || []).slice(-60).join('\n');
+
+      const container = $('queueCards');
+      if (items.length === 0) {
+        container.innerHTML = `<div class="w-full text-center text-xs text-slate-500 py-5 border border-dashed border-border rounded-xl">Hàng đợi trống — Bấm <b>"+ Nạp nhiều bài"</b> để thêm nhiều bài hát cùng lúc.</div>`;
+        return;
+      }
+
+      container.innerHTML = items.map((it, idx) => {
+        const isSel = it.job_id === selectedJobId;
+        const [stLabel, stClass] = STATUS_BADGE[it.status] || [it.status, 'bg-slate-700 text-white'];
+        const dot = PRESET_DOT[it.preset] || 'bg-sky-400';
+        return `
+          <div onclick="selectJob('${it.job_id}')" class="min-w-[215px] max-w-[235px] shrink-0 rounded-xl p-2.5 border cursor-pointer transition ${isSel ? 'bg-sky-500/10 border-sky-400' : 'bg-card border-border hover:border-slate-600'}">
+            <div class="flex items-center justify-between gap-1.5">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dot}" title="${it.preset}"></span>
+                <span class="text-xs font-medium text-white truncate">${it.song_title || it.output_stem}</span>
+              </div>
+              <div class="flex items-center gap-0.5 shrink-0" onclick="event.stopPropagation()">
+                ${idx > 0 ? `<button onclick="moveJob(${idx}, -1)" class="text-[10px] px-1 text-slate-400 hover:text-white" title="Lên trước">◀</button>` : ''}
+                ${idx < items.length - 1 ? `<button onclick="moveJob(${idx}, 1)" class="text-[10px] px-1 text-slate-400 hover:text-white" title="Xuống sau">▶</button>` : ''}
+                <button onclick="deleteJob('${it.job_id}')" class="text-[10px] px-1 text-slate-400 hover:text-rose-400" title="Xóa">✕</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between mt-1.5 gap-1">
+              <span class="text-[10px] px-1.5 py-0.5 rounded ${stClass}">${stLabel}${it.status === 'rendering' ? ` ${it.progress}%` : ''}</span>
+              <div class="flex items-center gap-1 min-w-0">
+                ${it.scheduled_day ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">N${String(it.scheduled_day).padStart(2, '0')}</span>` : ''}
+                ${it.series_badge ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 font-mono truncate">${it.series_badge}</span>` : ''}
+              </div>
+            </div>
+            <div class="text-[10px] text-slate-400 truncate mt-1">${it.error_message || it.stage || ''}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function selectJob(jobId) {
+      selectedJobId = jobId;
+      renderQueueCards();
+      try {
+        const resp = await fetch(`/api/queue/${encodeURIComponent(jobId)}`);
+        if (!resp.ok) return;
+        selectedJobDetail = await resp.json();
+        populateSelectedJobUI(selectedJobDetail);
+      } catch (e) { console.error(e); }
+    }
+
+    function populateSelectedJobUI(detail) {
+      const item = detail.item;
+      const job = detail.job;
+      const cfg = item.config || {};
+
+      $('songTitle').value = (job && job.songTitle) || item.song_title || '';
+      $('artist').value = (job && job.artist) || item.artist || '';
+      $('presetSelect').value = (job && job.preset) || cfg.preset || 'auto';
+      $('bgSourceSelect').value = cfg.bg_source || 'auto';
+      $('lyricModeSelect').value = (job && job.lyric_mode) || cfg.lyric_mode || 'word-glow';
+      $('showVisualizer').checked = job ? job.show_visualizer !== false : cfg.show_visualizer !== false;
+      $('offsetInput').value = (job && job.offset) ?? cfg.offset ?? -0.18;
+
+      const sid = (job && job.series_id) || cfg.series_id || 'none';
+      $('seriesSelect').value = sid;
+      $('requesterWrap').classList.toggle('hidden', sid !== 'theo-yeu-cau');
+      $('episodeInput').value = cfg.episode_override || '';
+      $('requesterInput').value = (job && job.requester) || cfg.requester || '';
+      $('showSeriesBadge').checked = job ? job.show_series_badge !== false : cfg.show_series_badge !== false;
+      $('exportCover').checked = job ? job.export_cover !== false : cfg.export_cover !== false;
+      $('coverQuoteInput').value = (job && job.cover_quote) || cfg.cover_quote || '';
+
+      $('enableAudioMaster').checked = cfg.enable_audio_master !== false;
+      $('fadeInInput').value = (job && job.fade_in) ?? cfg.fade_in ?? 0.8;
+      $('fadeOutInput').value = (job && job.fade_out) ?? cfg.fade_out ?? 2.2;
+      $('ambientTypeSelect').value = (job && job.ambient_type) || cfg.ambient_type || 'auto';
+      const ambPct = Math.round(((job && job.ambient_volume) ?? cfg.ambient_volume ?? 0.12) * 100);
+      $('ambientVolSlider').value = ambPct;
+      updateAmbVolLabel(ambPct);
+
+      // Brand fields
+      const b = (cfg.brand) || (bootstrapData && bootstrapData.brand_settings) || {};
+      $('brandHandle').value = (job && job.channel_handle) || b.channel_handle || '@tansodem.fm';
+      $('brandShowWm').checked = job ? job.show_watermark !== false : b.show_watermark !== false;
+      $('brandWmPos').value = (job && job.watermark_position) || b.watermark_position || 'bottom-safe';
+      const wmOp = (job && job.watermark_opacity) ?? b.watermark_opacity ?? 0.38;
+      $('brandWmOpacity').value = wmOp;
+      $('wmOpVal').textContent = Number(wmOp).toFixed(2);
+      $('brandShowOutro').checked = job ? job.show_outro !== false : b.show_outro !== false;
+      $('brandOutroDur').value = (job && job.outro_duration) ?? b.outro_duration ?? 2.2;
+      $('brandOutroText').value = (job && job.outro_text) || b.outro_text || '';
+
+      // Render progress of this item
+      $('jobRenderStage').textContent = item.error_message ? `Lỗi: ${item.error_message}` : (item.stage || 'Sẵn sàng');
+      $('jobRenderPct').textContent = `${item.progress || 0}%`;
+      $('jobRenderBar').style.width = `${item.progress || 0}%`;
+
+      // Media, Audio report & Lyrics
+      const bust = `?t=${Date.now()}`;
+      if (job) {
+        const rep = job.audio_report || {};
+        $('audioStatsBadge').textContent = `LUFS: ${rep.output_lufs ?? '-'} | TP: ${rep.true_peak ?? '-'} dB | Fade: ${rep.fade_in ?? 0}/${rep.fade_out ?? 0}s`;
+        $('bgTypeBadge').textContent = `${job.bg_type || 'gradient'} (${job.bg_source || '-'})`;
+        $('bgCredit').textContent = job.bg_credit || 'Nền tự động';
+
+        const box = $('bgPreviewBox');
+        if (job.bg_type === 'image' && job.bgPublicPath) {
+          box.innerHTML = `<img src="/jobs/${item.job_id}/${job.bgPublicPath.replace(/^active\//, '')}${bust}" class="w-full h-full object-cover" />`;
+        } else if (job.bg_type === 'video' && job.bgPublicPath) {
+          box.innerHTML = `<video src="/jobs/${item.job_id}/${job.bgPublicPath.replace(/^active\//, '')}${bust}" muted loop autoplay playsinline class="w-full h-full object-cover"></video>`;
+        } else {
+          box.innerHTML = `<div class="w-full h-full bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900 flex items-center justify-center text-[9px] text-sky-200">Gradient</div>`;
+        }
+
+        const audio = $('audioPlayer');
+        audio.src = `/jobs/${item.job_id}/audio.mp3${bust}`;
+        renderLyricsList(job.lyrics || []);
+      } else {
+        $('audioStatsBadge').textContent = 'Chưa phân tích';
+        $('bgTypeBadge').textContent = item.status;
+        $('bgCredit').textContent = 'Bấm "Phân tích tất cả" ở thanh trên để chuẩn hóa âm thanh & tạo lời.';
+        $('bgPreviewBox').innerHTML = `<span class="text-[10px] text-slate-500">Chờ</span>`;
+        $('audioPlayer').removeAttribute('src');
+        $('lyricsEditor').innerHTML = `<div class="text-center text-xs text-slate-500 py-14">Bài này đang ở trạng thái "${item.status}". Hãy bấm "Phân tích tất cả".</div>`;
+        $('lyricCount').textContent = '0 câu';
+      }
+
+      // Outputs: video, cover, caption
+      const outs = item.output_files || {};
+      const vidFile = outs.video || outs.draft_video;
+      if (vidFile) {
+        $('resultVideo').src = `/output/${encodeURIComponent(vidFile)}${bust}`;
+        $('resultVideo').classList.remove('hidden');
+        $('noVideoHint').classList.add('hidden');
+        $('btnDownloadVideo').href = `/output/${encodeURIComponent(vidFile)}?download=1`;
+        $('btnDownloadVideo').classList.remove('hidden');
+      } else {
+        $('resultVideo').classList.add('hidden');
+        $('noVideoHint').classList.remove('hidden');
+        $('btnDownloadVideo').classList.add('hidden');
+      }
+
+      if (outs.cover) {
+        $('resultCover').src = `/output/${encodeURIComponent(outs.cover)}${bust}`;
+        $('resultCover').classList.remove('hidden');
+        $('noCoverHint').classList.add('hidden');
+        $('btnDownloadCover').href = `/output/${encodeURIComponent(outs.cover)}?download=1`;
+        $('btnDownloadCover').classList.remove('hidden');
+        $('btnRenderCoverOnly').classList.remove('col-span-2');
+      } else {
+        $('resultCover').classList.add('hidden');
+        $('noCoverHint').classList.remove('hidden');
+        $('btnDownloadCover').classList.add('hidden');
+        $('btnRenderCoverOnly').classList.add('col-span-2');
+      }
+
+      const soundHint = (job && job.tiktok_sound_hint) || item.tiktok_sound_hint || '';
+      if (soundHint) {
+        $('tiktokSoundHintText').textContent = soundHint;
+        $('tiktokSoundHintBox').classList.remove('hidden');
+      } else {
+        $('tiktokSoundHintBox').classList.add('hidden');
+      }
+
+      if (item.caption) {
+        $('cap1').textContent = item.caption.caption1 || '';
+        $('cap2').textContent = item.caption.caption2 || '';
+        $('capTags').textContent = (item.caption.hashtags || []).join(' ');
+        $('capPin').textContent = item.caption.pin_comment || '';
+        $('captionBox').classList.remove('hidden');
+      } else {
+        $('captionBox').classList.add('hidden');
+      }
+    }
+
+    function renderLyricsList(lyrics) {
+      $('lyricCount').textContent = `${lyrics.length} câu`;
+      const container = $('lyricsEditor');
+      if (lyrics.length === 0) {
+        container.innerHTML = `<div class="text-center text-xs text-slate-500 py-10">Chưa có dòng lời nào. Bấm "+ Câu" để thêm.</div>`;
+        return;
+      }
+      container.innerHTML = lyrics.map((ln, idx) => `
+        <div class="lyric-row bg-surface border border-border rounded-xl p-2 flex flex-col gap-1.5" data-id="${ln.id ?? idx}">
+          <div class="flex items-center justify-between gap-1 text-xs">
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="seekAudio(${Number(ln.start).toFixed(2)})" class="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300">▶</button>
+              <input type="number" step="0.05" value="${Number(ln.start).toFixed(2)}" class="start-input w-14 bg-card border border-border rounded px-1 py-0.5 text-slate-200 font-mono text-[11px]" />
+              <span class="text-slate-500">→</span>
+              <input type="number" step="0.05" value="${Number(ln.end).toFixed(2)}" class="end-input w-14 bg-card border border-border rounded px-1 py-0.5 text-slate-200 font-mono text-[11px]" />
+              <button type="button" onclick="nudgeRow(this, -0.1)" class="px-1.5 py-0.5 rounded bg-card border border-border text-[10px] text-slate-300">-0.1</button>
+              <button type="button" onclick="nudgeRow(this, 0.1)" class="px-1.5 py-0.5 rounded bg-card border border-border text-[10px] text-slate-300">+0.1</button>
+            </div>
+            <button type="button" onclick="this.closest('.lyric-row').remove()" class="text-slate-500 hover:text-rose-400 px-1">🗑</button>
+          </div>
+          <input type="text" value="${String(ln.text || '').replace(/"/g, '&quot;')}" class="text-input w-full bg-card border border-border focus:border-sky-400 rounded-lg px-2.5 py-1 text-sm text-white focus:outline-none" />
+        </div>
+      `).join('');
+    }
+
+    function seekAudio(sec) {
+      const a = $('audioPlayer');
+      if (!a.src) return;
+      a.currentTime = Math.max(0, sec);
+      a.play().catch(() => {});
+    }
+    function nudgeRow(btn, d) {
+      const row = btn.closest('.lyric-row');
+      const s = row.querySelector('.start-input');
+      const e = row.querySelector('.end-input');
+      const ns = Math.max(0, Number(s.value) + d);
+      const ne = Math.max(ns + 0.15, Number(e.value) + d);
+      s.value = ns.toFixed(2);
+      e.value = ne.toFixed(2);
+    }
+
+    function collectEditedLyrics() {
+      const arr = [];
+      document.querySelectorAll('.lyric-row').forEach((row, idx) => {
+        const text = row.querySelector('.text-input').value.trim();
+        if (!text) return;
+        arr.push({
+          id: Number(row.dataset.id ?? idx),
+          text,
+          start: Number(row.querySelector('.start-input').value) || 0,
+          end: Number(row.querySelector('.end-input').value) || 0.5,
+        });
+      });
+      return arr;
+    }
+
+    function collectConfigPayload(includeLyrics = true) {
+      const epVal = $('episodeInput').value.trim();
+      const payload = {
+        songTitle: $('songTitle').value,
+        artist: $('artist').value,
+        preset: $('presetSelect').value,
+        bg_source: $('bgSourceSelect').value,
+        lyric_mode: $('lyricModeSelect').value,
+        show_visualizer: $('showVisualizer').checked,
+        offset: Number($('offsetInput').value || -0.18),
+        series_id: $('seriesSelect').value,
+        episode_override: epVal ? Number(epVal) : null,
+        show_series_badge: $('showSeriesBadge').checked,
+        requester: $('requesterInput').value,
+        export_cover: $('exportCover').checked,
+        cover_quote: $('coverQuoteInput').value,
+        enable_audio_master: $('enableAudioMaster').checked,
+        fade_in: Number($('fadeInInput').value || 0.8),
+        fade_out: Number($('fadeOutInput').value || 2.2),
+        ambient_type: $('ambientTypeSelect').value,
+        ambient_volume: Number($('ambientVolSlider').value) / 100,
+        channel_handle: $('brandHandle').value,
+        show_watermark: $('brandShowWm').checked,
+        watermark_position: $('brandWmPos').value,
+        watermark_opacity: Number($('brandWmOpacity').value),
+        show_outro: $('brandShowOutro').checked,
+        outro_duration: Number($('brandOutroDur').value || 2.2),
+        outro_text: $('brandOutroText').value,
+      };
+      if (includeLyrics && selectedJobDetail && selectedJobDetail.job) {
+        payload.lyrics = collectEditedLyrics();
+      }
+      return payload;
+    }
+
+    async function saveSelectedJob(silent = false) {
+      if (!selectedJobId) return false;
+      const resp = await fetch(`/api/queue/${encodeURIComponent(selectedJobId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(collectConfigPayload(true)),
+      });
+      const data = await resp.json();
+      if (!resp.ok) { showToast(data.detail || 'Lưu thất bại', true); return false; }
+      selectedJobDetail = { item: data.item, job: data.job };
+      if (!silent) showToast('Đã lưu cấu hình & lời (bảo toàn mốc từng từ)!');
+      return true;
+    }
+
+    $('btnSaveConfig').addEventListener('click', () => saveSelectedJob(false));
+    $('btnSaveLyrics').addEventListener('click', () => saveSelectedJob(false));
+
+    $('btnAddLine').addEventListener('click', () => {
+      if (!selectedJobDetail || !selectedJobDetail.job) { showToast('Hãy phân tích bài này trước.', true); return; }
+      const cur = collectEditedLyrics();
+      const lastEnd = cur.length > 0 ? cur[cur.length - 1].end : 0.4;
+      cur.push({ id: Date.now(), text: 'Nhập câu hát mới...', start: lastEnd + 0.15, end: lastEnd + 2.5 });
+      renderLyricsList(cur);
+    });
+
+    // Queue Upload
+    $('queueUploadInput').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+      const fd = new FormData();
+      files.forEach(f => fd.append('files', f));
+      fd.append('config_json', JSON.stringify({
+        series_id: $('seriesSelect').value || 'none',
+        preset: $('presetSelect').value || 'auto',
+        bg_source: $('bgSourceSelect').value || 'auto',
+      }));
+      const resp = await fetch('/api/queue/upload', { method: 'POST', body: fd });
+      const data = await resp.json();
+      e.target.value = '';
+      if (!resp.ok) { showToast(data.detail || 'Nạp file thất bại', true); return; }
+      queueSnap = data.queue;
+      if (data.created && data.created.length > 0) {
+        selectedJobId = data.created[0].job_id;
+        selectJob(selectedJobId);
+      }
+      renderQueueCards();
+      showToast(`Đã nạp ${data.created.length} bài vào hàng đợi!`);
+    });
+
+    // Queue actions
+    $('btnAnalyzeAll').addEventListener('click', async () => {
+      await fetch('/api/queue/analyze-all', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      showToast('Đang phân tích tuần tự các bài chờ trong hàng đợi...');
+    });
+
+    $('btnGridRotate').addEventListener('click', async () => {
+      const resp = await fetch('/api/queue/apply-grid-rotation', { method: 'POST' });
+      const data = await resp.json();
+      if (resp.ok) {
+        queueSnap.items = data.items;
+        renderQueueCards();
+        if (selectedJobId) selectJob(selectedJobId);
+        showToast('Đã xoay vòng lưới 3 cột (Rainy → Sunset → Film) + khớp âm nền!');
+      }
+    });
+
+    $('btnClearDone').addEventListener('click', async () => {
+      const resp = await fetch('/api/queue/clear-done', { method: 'POST' });
+      const data = await resp.json();
+      if (resp.ok) {
+        queueSnap = data.queue;
+        renderQueueCards();
+        showToast(`Đã dọn ${data.removed} bài đã hoàn tất.`);
+      }
+    });
+
+    async function moveJob(idx, dir) {
+      const ids = queueSnap.items.map(x => x.job_id);
+      const target = idx + dir;
+      if (target < 0 || target >= ids.length) return;
+      [ids[idx], ids[target]] = [ids[target], ids[idx]];
+      await fetch('/api/queue/reorder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ job_ids: ids }),
+      });
+    }
+
+    async function deleteJob(jobId) {
+      const resp = await fetch(`/api/queue/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+      if (!resp.ok) {
+        const d = await resp.json();
+        showToast(d.detail || 'Không thể xóa', true);
+        return;
+      }
+      if (selectedJobId === jobId) selectedJobId = null;
+      showToast('Đã xóa bài khỏi hàng đợi.');
+    }
+
+    function getRenderOpts(qualityOverride = null) {
+      const concVal = $('concurrencyOverride').value.trim();
+      return {
+        quality: qualityOverride || renderQuality,
+        concurrency: concVal ? Number(concVal) : null,
+        eco_mode: $('ecoToggle').checked,
+        hw_accel: 'auto',
+      };
+    }
+
+    $('btnRenderAll').addEventListener('click', async () => {
+      if (queueSnap.is_rendering) {
+        await fetch('/api/queue/stop-render', { method: 'POST' });
+        showToast('Sẽ dừng sau khi hoàn tất bài đang xuất!');
+        return;
+      }
+      if (selectedJobId) await saveSelectedJob(true);
+      const resp = await fetch('/api/queue/render-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getRenderOpts()),
+      });
+      const data = await resp.json();
+      if (data.queued === 0) showToast('Không có bài nào sẵn sàng để xuất (hãy Phân tích trước).', true);
+      else showToast(`Đang xuất tuần tự ${data.queued} bài...`);
+    });
+
+    $('btnRenderOneFinal').addEventListener('click', async () => {
+      if (!selectedJobId) { showToast('Hãy chọn 1 bài trước.', true); return; }
+      await saveSelectedJob(true);
+      await fetch('/api/queue/render-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...getRenderOpts('final'), job_ids: [selectedJobId] }),
+      });
+      showToast('Đang xuất bản chuẩn TikTok 1080p + Ảnh bìa...');
+    });
+
+    $('btnRenderOneDraft').addEventListener('click', async () => {
+      if (!selectedJobId) { showToast('Hãy chọn 1 bài trước.', true); return; }
+      await saveSelectedJob(true);
+      await fetch('/api/queue/render-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...getRenderOpts('draft'), job_ids: [selectedJobId] }),
+      });
+      showToast('Đang xuất nháp nhanh 720p (không tăng số tập Series)...');
+    });
+
+    // Tiện ích tức thì
+    $('btnRemasterAudio').addEventListener('click', async () => {
+      if (!selectedJobId) return;
+      const btn = $('btnRemasterAudio');
+      btn.disabled = true;
+      btn.textContent = '⏳ Đang phối âm...';
+      try {
+        const resp = await fetch('/api/remaster-audio', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            job_id: selectedJobId,
+            ambient_type: $('ambientTypeSelect').value,
+            ambient_volume: Number($('ambientVolSlider').value) / 100,
+            fade_in: Number($('fadeInInput').value || 0.8),
+            fade_out: Number($('fadeOutInput').value || 2.2),
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Lỗi remaster');
+        $('audioPlayer').src = data.audio_url;
+        $('audioPlayer').play().catch(() => {});
+        const rep = data.audio_report || {};
+        $('audioStatsBadge').textContent = `LUFS: ${rep.output_lufs} | TP: ${rep.true_peak} dB | Fade: ${rep.fade_in}/${rep.fade_out}s`;
+        showToast('Đã phối lại âm thanh trong <1 giây!');
+      } catch (err) { showToast(err.message, true); }
+      finally { btn.disabled = false; btn.textContent = '🎧 Áp dụng & Nghe thử âm thanh'; }
+    });
+
+    $('btnRefreshBg').addEventListener('click', async () => {
+      if (!selectedJobId) return;
+      const btn = $('btnRefreshBg');
+      btn.disabled = true;
+      try {
+        const resp = await fetch('/api/fetch-bg', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            job_id: selectedJobId,
+            bg_source: $('bgSourceSelect').value === 'upload' ? 'auto' : $('bgSourceSelect').value,
+            preset: $('presetSelect').value === 'auto' ? null : $('presetSelect').value,
+          }),
+        });
+        if (!resp.ok) throw new Error((await resp.json()).detail);
+        await selectJob(selectedJobId);
+        showToast('Đã đổi nền mới & cập nhật cover_bg.jpg!');
+      } catch (err) { showToast(err.message, true); }
+      finally { btn.disabled = false; }
+    });
+
+    $('customBgInput').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      if (!f || !selectedJobId) return;
+      const fd = new FormData();
+      fd.append('job_id', selectedJobId);
+      fd.append('file', f);
+      const resp = await fetch('/api/upload-bg', { method: 'POST', body: fd });
+      e.target.value = '';
+      if (resp.ok) { await selectJob(selectedJobId); showToast('Đã cập nhật nền riêng!'); }
+    });
+
+    $('btnRenderCoverOnly').addEventListener('click', async () => {
+      if (!selectedJobId) return;
+      await saveSelectedJob(true);
+      const btn = $('btnRenderCoverOnly');
+      btn.disabled = true;
+      btn.textContent = '⏳ Đang xuất bìa...';
+      try {
+        const resp = await fetch('/api/render-cover', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ job_id: selectedJobId }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail);
+        $('resultCover').src = data.cover_url;
+        $('resultCover').classList.remove('hidden');
+        $('noCoverHint').classList.add('hidden');
+        showToast('Đã xuất lại ảnh bìa 1080×1920!');
+      } catch (err) { showToast(err.message, true); }
+      finally { btn.disabled = false; btn.textContent = '🖼 Xuất lại bìa (~2s)'; }
+    });
+
+    $('btnRerollComment').addEventListener('click', async () => {
+      if (!selectedJobId) return;
+      const resp = await fetch('/api/reroll-comment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ job_id: selectedJobId }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.caption) {
+        $('capPin').textContent = data.caption.pin_comment;
+        showToast('Đã đổi bình luận ghim & cập nhật file caption!');
+      }
+    });
+
+    $('btnBrandApplyAll').addEventListener('click', async () => {
+      const resp = await fetch('/api/brand/apply-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          channel_handle: $('brandHandle').value,
+          show_watermark: $('brandShowWm').checked,
+          watermark_position: $('brandWmPos').value,
+          watermark_opacity: Number($('brandWmOpacity').value),
+          show_outro: $('brandShowOutro').checked,
+          outro_duration: Number($('brandOutroDur').value || 2.2),
+          outro_text: $('brandOutroText').value,
+        }),
+      });
+      const data = await resp.json();
+      if (resp.ok) showToast(`Đã lưu thương hiệu mặc định & áp cho ${data.updated_jobs} bài chưa xuất!`);
+    });
+
+    $('btnDetectHw').addEventListener('click', async () => {
+      $('btnDetectHw').disabled = true;
+      $('hwBadge').textContent = 'Đang chạy Smoke Test 1 frame...';
+      try {
+        const resp = await fetch('/api/hw/detect', { method: 'POST' });
+        const data = await resp.json();
+        if (resp.ok) { renderHwBadge(data.hw_profile); showToast('Đã cập nhật cấu hình phần cứng!'); }
+      } finally { $('btnDetectHw').disabled = false; }
+    });
+
+    $('btnPrevJob').addEventListener('click', () => {
+      const items = queueSnap.items || [];
+      const i = items.findIndex(x => x.job_id === selectedJobId);
+      if (i > 0) selectJob(items[i - 1].job_id);
+    });
+    $('btnNextJob').addEventListener('click', () => {
+      const items = queueSnap.items || [];
+      const i = items.findIndex(x => x.job_id === selectedJobId);
+      const nextReady = items.slice(i + 1).find(x => x.status === 'ready') || items[i + 1];
+      if (nextReady) selectJob(nextReady.job_id);
+    });
+
+    $('btnStudio').addEventListener('click', async () => {
+      await fetch('/api/studio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ job_id: selectedJobId || '' }),
+      });
+      showToast('Đang mở Remotion Studio...');
+    });
+    $('btnOpenOutput').addEventListener('click', async () => {
+      const data = await (await fetch('/api/open-output', { method: 'POST' })).json();
+      showToast(`Thư mục output: ${data.path}`);
+    });
+
+    // --- Lịch 15 Ngày (Lưới 3 cột) ---
+    let scheduleData = null;
+
+    const COL_THEME = {
+      'rainy-night': 'border-sky-500/35 bg-gradient-to-br from-slate-900 via-sky-950/50 to-slate-950',
+      'warm-sunset': 'border-amber-500/35 bg-gradient-to-br from-stone-900 via-amber-950/45 to-stone-950',
+      'minimal-film': 'border-zinc-500/35 bg-gradient-to-br from-zinc-900 via-zinc-800/45 to-zinc-950',
+    };
+    const SLOT_STATUS_UI = {
+      missing: ['Chưa nạp MP3', 'bg-slate-800 text-slate-400'],
+      matched: ['Đã khớp', 'bg-indigo-500/30 text-indigo-200'],
+      ready: ['Sẵn sàng', 'bg-sky-500/30 text-sky-200'],
+      done: ['Đã xuất xong', 'bg-emerald-500 text-slate-950 font-semibold'],
+    };
+
+    async function loadScheduleGrid() {
+      try {
+        const resp = await fetch('/api/schedule');
+        if (!resp.ok) return;
+        scheduleData = await resp.json();
+        renderScheduleGrid();
+      } catch (e) { console.error(e); }
+    }
+
+    function renderScheduleGrid() {
+      const container = $('scheduleGridContainer');
+      if (!scheduleData || !scheduleData.slots) return;
+
+      const byCycle = new Map();
+      for (const s of scheduleData.slots) {
+        const c = s.cycle || 1;
+        if (!byCycle.has(c)) byCycle.set(c, []);
+        byCycle.get(c).push(s);
+      }
+
+      const html = [];
+      for (const [cycleNum, slots] of byCycle.entries()) {
+        html.push(`
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Chu kỳ ${cycleNum} (Lưới 3 cột TikTok)</div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              ${slots.map(s => {
+                const theme = COL_THEME[s.preset] || COL_THEME['rainy-night'];
+                const [stTxt, stCls] = SLOT_STATUS_UI[s.slot_status] || SLOT_STATUS_UI.missing;
+                const seriesLbl = s.series_id && s.series_id !== 'none'
+                  ? `${s.series_id}${s.episode ? ` #${String(s.episode).padStart(2, '0')}` : ''}`
+                  : 'Độc lập';
+                return `
+                  <div class="rounded-xl border p-3 flex flex-col justify-between gap-2 ${theme}">
+                    <div>
+                      <div class="flex items-center justify-between gap-1 text-[11px]">
+                        <span class="font-semibold text-white">Ngày ${String(s.day).padStart(2, '0')} • ${s.post_time}</span>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] ${stCls}">${stTxt}</span>
+                      </div>
+                      <div class="text-xs font-semibold text-slate-100 mt-1.5 leading-snug">${s.title}</div>
+                      <div class="text-[11px] text-slate-400 truncate">${s.artist || '(Chưa đặt ca sĩ)'}</div>
+                      <div class="flex items-center gap-1.5 mt-1.5 text-[10px] text-slate-300">
+                        <span class="px-1.5 py-0.5 rounded bg-black/40 border border-white/10">${seriesLbl}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-black/40 border border-white/10">${s.clip_duration}s • ${s.ambient_type}</span>
+                      </div>
+                    </div>
+                    <div class="space-y-1.5 pt-1">
+                      <div class="flex items-center gap-1">
+                        <label class="flex-1 text-center py-1 px-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[10px] text-white cursor-pointer">
+                          📁 Nạp MP3
+                          <input type="file" multiple accept=".mp3,.wav,.mp4,.mov,.jpg,.jpeg,.png,.webp,.txt" class="hidden" onchange="uploadToScheduleSlot(${s.day}, this)" />
+                        </label>
+                        <button type="button" onclick="openQuickSearch(${s.day}, '${String(s.title || '').replace(/'/g, "\\'")}', '${String(s.artist || '').replace(/'/g, "\\'")}')" class="py-1 px-2 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-[10px] font-medium">
+                          🔍 Tìm nhanh
+                        </button>
+                        <button type="button" onclick="toggleSlotLinkInput(${s.day})" class="py-1 px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-[10px] font-medium">
+                          🔗 Dán link
+                        </button>
+                        ${s.job_id ? `<button type="button" onclick="openSlotJob('${s.job_id}')" class="py-1 px-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-[10px]">Sửa</button>` : ''}
+                      </div>
+                      <div id="slotLinkBox-${s.day}" class="hidden flex items-center gap-1">
+                        <input id="slotLinkInput-${s.day}" type="text" placeholder="Dán link TikTok / YouTube / SoundCloud..." class="flex-1 bg-black/50 border border-white/20 rounded-md px-2 py-1 text-[10px] text-white focus:outline-none focus:border-cyan-400" />
+                        <button type="button" onclick="submitSlotLink(${s.day}, this)" class="px-2 py-1 rounded-md bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold text-[10px]">Tải</button>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `);
+      }
+      container.innerHTML = html.join('');
+    }
+
+    function toggleSlotLinkInput(day) {
+      const box = $(`slotLinkBox-${day}`);
+      if (!box) return;
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) {
+        const inp = $(`slotLinkInput-${day}`);
+        if (inp) inp.focus();
+      }
+    }
+
+    async function downloadUrlToSlot(day, url, btnEl = null) {
+      const cleanUrl = (url || '').trim();
+      if (!cleanUrl) { showToast('Vui lòng dán link hợp lệ.', true); return; }
+      const origText = btnEl ? btnEl.textContent : '';
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳ Đang tải...'; }
+      try {
+        const resp = await fetch(`/api/schedule/download-slot/${day}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: cleanUrl }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Tải nhạc thất bại');
+        queueSnap = data.queue;
+        scheduleData = data.schedule;
+        renderQueueCards();
+        renderScheduleGrid();
+        closeQuickSearch();
+        if (data.item) selectJob(data.item.job_id);
+        showToast(`Đã tải MP3 & gán vào Ngày ${day} thành công!`);
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = origText; }
+      }
+    }
+
+    function submitSlotLink(day, btnEl) {
+      const inp = $(`slotLinkInput-${day}`);
+      downloadUrlToSlot(day, inp ? inp.value : '', btnEl);
+    }
+
+    // Modal Tìm nhanh 3-5 bản phối cho Ngày X
+    let qsCurrentDay = null;
+
+    function closeQuickSearch() {
+      $('quickSearchModal').classList.add('hidden');
+      $('quickSearchModal').classList.remove('flex');
+    }
+
+    async function runQuickSearch(day, customQuery = '') {
+      $('qsResultsList').innerHTML = `<div class="text-center text-xs text-slate-400 py-8">⏳ Đang tìm 3–5 bản phối khớp nhất trên YouTube...</div>`;
+      try {
+        const resp = await fetch(`/api/schedule/search/${day}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ custom_query: customQuery, limit: 5 }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Tìm kiếm thất bại');
+        $('qsQueryInput').value = data.query || customQuery;
+        const list = data.results || [];
+        if (list.length === 0) {
+          $('qsResultsList').innerHTML = `<div class="text-center text-xs text-slate-400 py-8">Không tìm thấy bản phù hợp (20s–7 phút). Hãy thử sửa từ khóa tìm ở trên.</div>`;
+          return;
+        }
+        $('qsResultsList').innerHTML = list.map(r => `
+          <div class="flex items-center gap-3 bg-surface border border-border rounded-xl p-2">
+            <img src="${r.thumbnail}" class="w-20 h-12 rounded-lg object-cover bg-black shrink-0" />
+            <div class="flex-1 min-w-0">
+              <div class="text-xs font-medium text-white truncate">${r.title}</div>
+              <div class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                <span class="truncate">${r.channel || 'YouTube'}</span>
+                <span class="px-1.5 py-0.5 rounded bg-card font-mono text-[10px] text-sky-300">${r.duration_text}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <a href="${r.url}" target="_blank" rel="noopener" class="px-2 py-1.5 rounded-lg bg-card hover:bg-slate-800 border border-border text-[11px] text-slate-200">▶ Nghe</a>
+              <button type="button" onclick="downloadUrlToSlot(${day}, '${String(r.url).replace(/'/g, "\\'")}', this)" class="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-[11px]">
+                ⬇ Tải vào Ngày ${day}
+              </button>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        $('qsResultsList').innerHTML = `<div class="text-center text-xs text-rose-300 py-8">Lỗi: ${err.message}</div>`;
+      }
+    }
+
+    function openQuickSearch(day, title, artist) {
+      qsCurrentDay = day;
+      $('qsModalTitle').textContent = `🔍 Tìm nhanh bản phối cho Ngày ${String(day).padStart(2, '0')} — ${title}`;
+      $('qsQueryInput').value = `${title} ${artist}`.trim();
+      $('quickSearchModal').classList.remove('hidden');
+      $('quickSearchModal').classList.add('flex');
+      runQuickSearch(day, '');
+    }
+
+    $('qsSearchBtn').addEventListener('click', () => {
+      if (qsCurrentDay !== null) runQuickSearch(qsCurrentDay, $('qsQueryInput').value);
+    });
+
+    // Ngăn kéo Dán nhiều Link & Cập nhật yt-dlp
+    $('btnToggleLinkBox').addEventListener('click', () => {
+      $('linkDownloadDrawer').classList.toggle('hidden');
+    });
+
+    $('btnDownloadUrls').addEventListener('click', async () => {
+      const txt = $('urlsTextarea').value.trim();
+      if (!txt) { showToast('Hãy dán ít nhất 1 link TikTok, YouTube hoặc SoundCloud.', true); return; }
+      $('btnDownloadUrls').disabled = true;
+      try {
+        const resp = await fetch('/api/download/urls', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            urls_text: txt,
+            auto_match_schedule: $('dlAutoMatch').checked,
+            auto_analyze: $('dlAutoAnalyze').checked,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Không thể bắt đầu tải link');
+        $('urlsTextarea').value = '';
+        showToast(`Đang tải tuần tự ${data.total} link vào Hàng đợi...`);
+      } catch (err) {
+        $('btnDownloadUrls').disabled = false;
+        showToast(err.message, true);
+      }
+    });
+
+    $('btnUpdateYtdlp').addEventListener('click', async () => {
+      const btn = $('btnUpdateYtdlp');
+      btn.disabled = true;
+      btn.textContent = '⏳ Đang cập nhật...';
+      try {
+        const resp = await fetch('/api/downloader/update-ytdlp', { method: 'POST' });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Cập nhật thất bại');
+        showToast(`Đã cập nhật yt-dlp phiên bản ${data.version}!`);
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⬆ Cập nhật yt-dlp';
+      }
+    });
+
+    async function uploadToScheduleSlot(day, inputEl) {
+      const files = Array.from(inputEl.files || []);
+      if (files.length === 0) return;
+      const fd = new FormData();
+      files.forEach(f => fd.append('files', f));
+      const resp = await fetch(`/api/schedule/upload-slot/${day}`, { method: 'POST', body: fd });
+      const data = await resp.json();
+      inputEl.value = '';
+      if (!resp.ok) { showToast(data.detail || 'Nạp vào ô lịch thất bại', true); return; }
+      queueSnap = data.queue;
+      scheduleData = data.schedule;
+      renderQueueCards();
+      renderScheduleGrid();
+      if (data.created && data.created[0]) selectJob(data.created[0].job_id);
+      showToast(`Đã gán bài vào Ngày ${day} của Lịch 15 Ngày!`);
+    }
+
+    function openSlotJob(jobId) {
+      $('scheduleDrawer').classList.add('hidden');
+      selectJob(jobId);
+      showToast('Đã mở bài trong trình sửa!');
+    }
+
+    $('btnToggleSchedule').addEventListener('click', async () => {
+      const d = $('scheduleDrawer');
+      const willOpen = d.classList.contains('hidden');
+      d.classList.toggle('hidden');
+      if (willOpen) await loadScheduleGrid();
+    });
+
+    $('btnMatchSchedule').addEventListener('click', async () => {
+      const resp = await fetch('/api/schedule/match-queue', { method: 'POST' });
+      const data = await resp.json();
+      if (resp.ok) {
+        queueSnap.items = data.items;
+        scheduleData = data.schedule;
+        renderQueueCards();
+        renderScheduleGrid();
+        showToast(`Đã khớp ${data.matched_count} bài & sắp xếp Hàng đợi theo Ngày 1 → 15!`);
+      }
+    });
+
+    $('btnExtendCycle').addEventListener('click', async () => {
+      const resp = await fetch('/api/schedule/extend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ num_cycles: 1 }),
+      });
+      const data = await resp.json();
+      if (resp.ok) {
+        scheduleData = data.schedule;
+        renderScheduleGrid();
+        showToast(`Đã thêm chu kỳ 3 cột mới (${data.added.length} ngày)!`);
+      }
+    });
+
+    // SSE live queue updates
+    function connectQueueSSE() {
+      const es = new EventSource('/api/queue/events');
+      es.onmessage = (ev) => {
+        const snap = JSON.parse(ev.data);
+        const prevItem = (queueSnap.items || []).find(x => x.job_id === selectedJobId);
+        queueSnap = snap;
+        if (snap.series_counters) populateSeriesDropdown(snap.series_counters);
+
+        // Cập nhật trạng thái tải link live
+        if (snap.download) {
+          $('dlLiveStatus').textContent = snap.download.stage || '';
+          $('btnDownloadUrls').disabled = Boolean(snap.download.is_downloading);
+        }
+
+        renderQueueCards();
+        if (!$('scheduleDrawer').classList.contains('hidden')) loadScheduleGrid();
+
+        if (selectedJobId) {
+          const curItem = (snap.items || []).find(x => x.job_id === selectedJobId);
+          if (curItem) {
+            $('jobRenderStage').textContent = curItem.error_message ? `Lỗi: ${curItem.error_message}` : (curItem.stage || 'Sẵn sàng');
+            $('jobRenderPct').textContent = `${curItem.progress || 0}%`;
+            $('jobRenderBar').style.width = `${curItem.progress || 0}%`;
+            if (!prevItem || prevItem.status !== curItem.status) {
+              selectJob(selectedJobId);
+            }
+          }
+        }
+      };
+    }
+
+    (async function init() {
+      const resp = await fetch('/api/bootstrap');
+      bootstrapData = await resp.json();
+      renderHwBadge(bootstrapData.hw_profile);
+      populateSeriesDropdown(bootstrapData.series_counters || {});
+      const env = bootstrapData.env || {};
+      $('envBadges').innerHTML = [
+        ['Gemini', env.has_gemini],
+        ['Unsplash', env.has_unsplash],
+        ['Pixabay', env.has_pixabay],
+      ].map(([n, ok]) => `<span class="px-2 py-0.5 rounded-full border text-[10px] ${ok ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-border bg-card text-slate-500'}">${ok ? '●' : '○'} ${n}</span>`).join('');
+
+      queueSnap = bootstrapData.queue || queueSnap;
+      renderQueueCards();
+      if (queueSnap.items && queueSnap.items.length > 0) {
+        selectJob(queueSnap.items[0].job_id);
+      }
+      connectQueueSSE();
+    })();
+  </script>
+</body>
+</html>

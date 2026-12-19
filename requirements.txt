@@ -1,0 +1,13 @@
+stable-ts>=2.17.0
+faster-whisper>=1.0.3
+av>=12.0.0,<16.0.0
+numpy>=1.26.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.12
+python-dotenv>=1.0.1
+requests>=2.32.0
+google-genai>=1.0.0
+psutil>=6.0.0
+Pillow>=10.0.0
+yt-dlp>=2025.1.0

@@ -1,0 +1,49 @@
+# Secrets & Local Env (TUYỆT ĐỐI KHÔNG ĐẨY LÊN GIT)
+.env
+.env.local
+.env.*.local
+
+# Virtualenv & Python caches
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Node & Remotion build/cache
+remotion/node_modules/
+remotion/build/
+remotion/public/active/*
+!remotion/public/active/.gitkeep
+remotion/public/media/
+remotion/src/data/current_job.json
+
+# Runtime working data & caches
+input/*
+!input/.gitkeep
+output/*
+!output/.gitkeep
+processed/*
+!processed/.gitkeep
+jobs/*
+!jobs/.gitkeep
+assets/bg_cache/*
+!assets/bg_cache/.gitkeep
+assets/ambience/*.mp3
+.hw_profile.json
+.state.json
+
+# System & IDE files (bảo vệ thư mục HOME Linux)
+.android/
+.bash_logout
+.bashrc
+.cache/
+.gemini/
+.gradle/
+.npm/
+.profile
+.sudo_as_admin_successful
+upload/
+.DS_Store
+Thumbs.db
+*.log
