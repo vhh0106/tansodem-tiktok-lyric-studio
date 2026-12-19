@@ -1,4 +1,4 @@
-; Inno Setup 6 Script — Tần Số Đêm (@tansodem.fm) Studio Pro
+﻿; Inno Setup 6 Script — Tần Số Đêm (@tansodem.fm) Studio Pro
 ; Biên dịch bằng: iscc desktop\installer.iss (từ thư mục gốc dự án)
 
 #define MyAppName "Tần Số Đêm Studio Pro"
