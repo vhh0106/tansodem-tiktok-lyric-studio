@@ -1315,6 +1315,97 @@ class QueueManager:
         threading.Thread(target=_worker, daemon=True).start()
         return {"started": True, "job_id": job_id}
 
+    def realign_job_lyrics(self, job_id: str, lyrics_text: str) -> Dict[str, Any]:
+        """
+        Nhận toàn bộ lời bài hát chuẩn người dùng dán vào, lọc sạch nhãn [Verse]/[Chorus],
+        lưu vào `raw/pasted_lyrics.txt` và chạy lại Forced Alignment (`stable-ts align`)
+        trên `audio_clean.wav` (hoặc bản gốc full nếu đã cắt điệp khúc) rồi tự động chia dòng 5–9 từ.
+        """
+        import re as _re
+        from prepare import DEFAULT_LYRIC_OFFSET, generate_synced_lyrics
+
+        raw_lines = []
+        for ln in (lyrics_text or "").splitlines():
+            s = ln.strip()
+            if not s:
+                continue
+            # Bỏ các dòng tiêu đề đoạn như [Verse 1], [Điệp khúc], (Chorus)...
+            if _re.match(r"^[\[\(][^\]\)]{1,35}[\]\)]$", s):
+                continue
+            raw_lines.append(s)
+        cleaned_text = "\n".join(raw_lines).strip()
+        if not cleaned_text:
+            raise ValueError("Nội dung lời bài hát đang trống.")
+
+        with self._lock:
+            item = self._find_item(job_id)
+            if item is None:
+                raise KeyError("Không tìm thấy job.")
+            jdir = self.job_dir(job_id)
+            raw_dir = jdir / "raw"
+            raw_dir.mkdir(parents=True, exist_ok=True)
+            pasted_path = raw_dir / "pasted_lyrics.txt"
+            pasted_path.write_text(cleaned_text + "\n", encoding="utf-8")
+            item["raw_files"]["lyrics"] = pasted_path.name
+            raw_audio_name = item["raw_files"].get("audio") or item["raw_files"].get("bg") or ""
+            self._save_index()
+
+        job_data = self.read_job_json(job_id)
+        clean_wav = jdir / "audio_clean.wav"
+        if not job_data or not clean_wav.exists():
+            # Bài chưa phân tích -> chỉ lưu sẵn lời để lúc bấm "Phân tích tất cả" tự align
+            with self._lock:
+                self._notify()
+                cur = copy.deepcopy(self._find_item(job_id))
+            return {
+                "aligned_now": False,
+                "message": "Đã lưu lời bài hát chuẩn! Bấm 'Phân tích tất cả' để căn khớp tự động.",
+                "item": cur,
+                "job": job_data,
+                "line_count": len(raw_lines),
+            }
+
+        duration_sec = float(job_data.get("durationInSeconds") or 30.0)
+        trim_start_sec = float(job_data.get("trimStartSec") or 0.0)
+        offset_sec = float(job_data.get("offset", DEFAULT_LYRIC_OFFSET))
+        full_src = (raw_dir / raw_audio_name) if (raw_audio_name and (raw_dir / raw_audio_name).exists()) else clean_wav
+
+        self._append_log(f"[Lyrics/Realign] Đang căn khớp & chia lại lời chuẩn cho '{job_data.get('songTitle') or job_id}'...")
+        new_lyrics, mode = generate_synced_lyrics(
+            clean_wav=clean_wav,
+            full_audio_wav=full_src,
+            duration_sec=duration_sec,
+            trim_start_sec=trim_start_sec,
+            lyrics_text_override=cleaned_text,
+            offset_sec=offset_sec,
+        )
+
+        job_data["lyrics"] = new_lyrics
+        job_data["lyric_source"] = mode
+        if not job_data.get("cover_quote") and new_lyrics:
+            short = next((str(x.get("text", "")).strip() for x in new_lyrics if 8 <= len(str(x.get("text", "")).strip()) <= 45), "")
+            job_data["cover_quote"] = short or str(new_lyrics[0].get("text", "")).strip()[:45]
+        self.write_job_json(job_id, job_data)
+
+        with self._lock:
+            cur_item = self._find_item(job_id)
+            if cur_item is not None:
+                cur_item["stage"] = f"Đã căn khớp lại {len(new_lyrics)} câu lời chuẩn"
+                self._save_index()
+                self._notify()
+                cur_copy = copy.deepcopy(cur_item)
+            else:
+                cur_copy = None
+
+        self._append_log(f"[Lyrics/Realign] Hoàn tất: {len(new_lyrics)} câu lời đã khớp từng từ ({mode}).")
+        return {
+            "aligned_now": True,
+            "message": f"Đã căn khớp & chia lại thành {len(new_lyrics)} câu chuẩn từng từ!",
+            "item": cur_copy,
+            "job": job_data,
+            "line_count": len(new_lyrics),
+        }
+
     def sync_job_for_studio(self, job_id: str) -> None:
         """Đồng bộ 1 job sang `remotion/public/active/` và `current_job.json` để mở Remotion Studio."""
         jdir = self.job_dir(job_id)

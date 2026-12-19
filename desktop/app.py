@@ -85,6 +85,29 @@ def _ensure_safe_stdio() -> None:
 
 _ensure_safe_stdio()
 
+
+def _suppress_windows_console_popups() -> None:
+    """
+    Trên Windows, khi chạy từ `.exe` không console (`--windowed`), mọi tiến trình con
+    như `ffmpeg`, `ffprobe`, `npx.cmd`, `node`, `nvidia-smi`, `yt-dlp` đều làm nháy cửa sổ
+    CMD đen nếu không truyền `CREATE_NO_WINDOW`. Vá toàn cục `subprocess.Popen` một lần duy nhất.
+    """
+    if os.name != "nt" or getattr(subprocess.Popen, "_tansodem_no_window_patched", False):
+        return
+    create_no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    orig_init = subprocess.Popen.__init__
+
+    def _patched_init(self, *args, **kwargs):
+        flags = int(kwargs.get("creationflags", 0) or 0)
+        kwargs["creationflags"] = flags | create_no_window
+        return orig_init(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = _patched_init  # type: ignore[method-assign]
+    subprocess.Popen._tansodem_no_window_patched = True  # type: ignore[attr-defined]
+
+
+_suppress_windows_console_popups()
+
 for p in (str(PROJECT_ROOT / "web"), str(PROJECT_ROOT / "scripts")):
     if p not in sys.path:
         sys.path.insert(0, p)

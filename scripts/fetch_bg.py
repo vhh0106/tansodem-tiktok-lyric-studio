@@ -547,7 +547,8 @@ def fetch_background(
     elif source == "local":
         order = ["local"]
     else:
-        order = ["unsplash", "pixabay", "local"]
+        # Ưu tiên video nền động Pixabay trước, fallback sang ảnh nghệ thuật Unsplash (Ken Burns) -> kho nội bộ
+        order = ["pixabay", "unsplash", "local"]
 
     for step in order:
         result: Optional[Dict[str, Any]] = None

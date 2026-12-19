@@ -79,6 +79,45 @@ def compute_remotion_source_hash() -> str:
     return h.hexdigest()
 
 
+def _ensure_default_current_job_json() -> None:
+    """
+    Đảm bảo `remotion/src/data/current_job.json` luôn tồn tại trước khi `remotion bundle` chạy
+    (vì `Root.tsx` import tĩnh file này làm fallback cho Remotion Studio).
+    """
+    cur_job = REMOTION_DIR / "src" / "data" / "current_job.json"
+    if cur_job.exists():
+        return
+    cur_job.parent.mkdir(parents=True, exist_ok=True)
+    stub = {
+        "outputStem": "default",
+        "songTitle": "Tần Số Đêm",
+        "artist": "@tansodem.fm",
+        "durationInSeconds": 10,
+        "fps": 30,
+        "width": 1080,
+        "height": 1920,
+        "preset": "rainy-night",
+        "bg_type": "gradient",
+        "bgPublicPath": "",
+        "coverBgPublicPath": "",
+        "audioPublicPath": "",
+        "ken_burns": "zoom-in",
+        "ambient_fx": "rain",
+        "show_visualizer": False,
+        "lyric_mode": "word-glow",
+        "offset": -0.18,
+        "channel_handle": "@tansodem.fm",
+        "show_watermark": True,
+        "watermark_position": "bottom-safe",
+        "watermark_opacity": 0.38,
+        "show_outro": True,
+        "outro_duration": 2.2,
+        "outro_text": "Ghé lại Tần Số Đêm mỗi tối 22h nhé.",
+        "lyrics": [],
+    }
+    cur_job.write_text(json.dumps(stub, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def ensure_remotion_bundle(
     force_rebundle: bool = False,
     on_log: Optional[Callable[[str], None]] = None,
@@ -88,6 +127,7 @@ def ensure_remotion_bundle(
     Trả về `(build_dir, did_rebundle)`.
     """
     ensure_grain_texture()
+    _ensure_default_current_job_json()
     current_hash = compute_remotion_source_hash()
 
     if (

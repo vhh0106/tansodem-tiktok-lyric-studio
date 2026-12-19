@@ -370,14 +370,32 @@
           <button id="btnNextJob" type="button" class="px-2 py-1 rounded-lg bg-surface hover:bg-slate-800 border border-border text-xs text-slate-300">Bài tiếp cần duyệt →</button>
         </div>
         <div class="flex items-center gap-1.5">
-          <button id="btnAddLine" type="button" class="px-2.5 py-1 rounded-lg bg-surface hover:bg-slate-800 border border-border text-xs text-slate-200">+ Câu</button>
+          <button id="btnTogglePasteLyrics" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-medium text-xs" title="Dán toàn bộ lời chuẩn để tự căn khớp từng từ & chia lại dòng">
+            📋 Dán lời chuẩn
+          </button>
+          <button id="btnAddLine" type="button" class="px-2 py-1 rounded-lg bg-surface hover:bg-slate-800 border border-border text-xs text-slate-200">+ Câu</button>
           <button id="btnSaveLyrics" type="button" class="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs">Lưu lời</button>
+        </div>
+      </div>
+
+      <!-- Ngăn dán toàn bộ lời bài hát chuẩn & tự chia lại -->
+      <div id="pasteLyricsDrawer" class="hidden bg-surface border border-amber-400/40 rounded-xl p-3 space-y-2 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-semibold text-amber-200">📋 Dán toàn bộ lời bài hát chuẩn (Forced Alignment)</span>
+          <button type="button" onclick="$('pasteLyricsDrawer').classList.add('hidden')" class="text-[11px] text-slate-400 hover:text-white">Đóng ✕</button>
+        </div>
+        <textarea id="pasteLyricsInput" rows="5" placeholder="Copy toàn bộ lời bài hát chuẩn chính tả từ ZingMP3 / NhacCuaTui / Google rồi dán vào đây (mỗi câu 1 dòng)...&#10;Hệ thống sẽ tự loại bỏ nhãn [Verse]/[Chorus], căn khớp từng từ với nhạc và chia dòng 5–9 từ chuẩn khung dọc 9:16." class="w-full bg-card border border-border focus:border-amber-400 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none"></textarea>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10px] text-slate-400">Hỗ trợ cả lời đoạn điệp khúc lẫn lời cả bài gốc.</span>
+          <button id="btnRunRealignLyrics" type="button" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-semibold text-xs">
+            ⚡ Căn khớp &amp; Tự chia lại
+          </button>
         </div>
       </div>
 
       <!-- Khung xem trước nền & Đổi nền tức thì -->
       <div class="flex items-center gap-3 bg-surface border border-border rounded-xl p-2.5">
-        <div id="bgPreviewBox" class="w-14 h-20 rounded-lg overflow-hidden bg-slate-900 border border-border flex items-center justify-center shrink-0 text-[10px] text-slate-500">Nền</div>
+        <div id="bgPreviewBox" onclick="openBgPreviewModal()" title="Bấm để xem trước nền phóng to (9:16)" class="w-16 h-24 rounded-lg overflow-hidden bg-slate-900 border border-border hover:border-sky-400 cursor-pointer flex items-center justify-center shrink-0 text-[10px] text-slate-500 relative group">Nền</div>
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-1.5 flex-wrap">
             <span id="bgTypeBadge" class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[11px] font-medium">-</span>
@@ -385,13 +403,19 @@
           </div>
           <p id="bgCredit" class="text-[11px] text-slate-400 truncate mt-1">Chọn 1 bài ở Hàng đợi trên cùng để duyệt.</p>
           <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
-            <button id="btnRemasterAudio" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-medium">
-              🎧 Áp dụng &amp; Nghe thử âm thanh
+            <button id="btnRemasterAudio" type="button" class="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-[11px] font-medium">
+              🎧 Nghe thử âm thanh
             </button>
-            <button id="btnRefreshBg" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-xs">
-              🔄 Đổi nền khác
+            <button id="btnRefreshBgVideo" type="button" class="px-2 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-[11px] font-medium">
+              🎬 Đổi Video (Pixabay)
             </button>
-            <label class="px-2 py-1 rounded-lg bg-card hover:bg-slate-800 border border-border text-slate-300 text-xs cursor-pointer">
+            <button id="btnRefreshBgImage" type="button" class="px-2 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-[11px]">
+              🖼️ Đổi Ảnh (Unsplash)
+            </button>
+            <button id="btnOpenBgPreview" type="button" onclick="openBgPreviewModal()" class="px-2 py-1 rounded-lg bg-card hover:bg-slate-800 border border-border text-slate-200 text-[11px]">
+              👁 Xem nền
+            </button>
+            <label class="px-2 py-1 rounded-lg bg-card hover:bg-slate-800 border border-border text-slate-300 text-[11px] cursor-pointer">
               📁 Nền riêng
               <input id="customBgInput" type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.mov" class="hidden" />
             </label>
@@ -543,6 +567,30 @@
         <button id="qsSearchBtn" type="button" class="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs">Tìm lại</button>
       </div>
       <div id="qsResultsList" class="space-y-2 max-h-[380px] overflow-y-auto scroll-thin pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Xem trước nền 9:16 phóng to (Video MP4 / Ảnh JPG / Gradient) -->
+  <div id="bgPreviewModal" onclick="if (event.target === this) closeBgPreviewModal()" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-card border border-border rounded-2xl w-full max-w-sm p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-semibold text-white">👁 Xem trước nền (9:16)</h3>
+          <p id="bgModalMeta" class="text-[11px] text-slate-400 truncate max-w-[260px]">-</p>
+        </div>
+        <button type="button" onclick="closeBgPreviewModal()" class="text-slate-400 hover:text-white text-sm px-2">✕</button>
+      </div>
+      <div id="bgModalMediaWrap" class="mx-auto w-full max-w-[290px] aspect-[9/16] bg-black rounded-xl overflow-hidden border border-border flex items-center justify-center">
+        <span class="text-xs text-slate-500">Chưa có nền</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <button type="button" onclick="refreshBgWithSource('pixabay', true)" class="py-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-medium">
+          🎬 Đổi Video khác
+        </button>
+        <button type="button" onclick="refreshBgWithSource('unsplash', true)" class="py-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-medium">
+          🖼️ Đổi Ảnh khác
+        </button>
+      </div>
     </div>
   </div>
 
@@ -1153,25 +1201,114 @@
       finally { btn.disabled = false; btn.textContent = '🎧 Áp dụng & Nghe thử âm thanh'; }
     });
 
-    $('btnRefreshBg').addEventListener('click', async () => {
+    async function refreshBgWithSource(sourceOverride, keepModalOpen = false) {
       if (!selectedJobId) return;
-      const btn = $('btnRefreshBg');
-      btn.disabled = true;
+      const vBtn = $('btnRefreshBgVideo');
+      const iBtn = $('btnRefreshBgImage');
+      if (vBtn) vBtn.disabled = true;
+      if (iBtn) iBtn.disabled = true;
+      showToast(sourceOverride === 'pixabay' ? 'Đang tìm Video nền mới từ Pixabay...' : 'Đang tìm Ảnh nền mới từ Unsplash...');
       try {
         const resp = await fetch('/api/fetch-bg', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             job_id: selectedJobId,
-            bg_source: $('bgSourceSelect').value === 'upload' ? 'auto' : $('bgSourceSelect').value,
+            bg_source: sourceOverride || ($('bgSourceSelect').value === 'upload' ? 'auto' : $('bgSourceSelect').value),
             preset: $('presetSelect').value === 'auto' ? null : $('presetSelect').value,
           }),
         });
-        if (!resp.ok) throw new Error((await resp.json()).detail);
+        if (!resp.ok) throw new Error((await resp.json()).detail || 'Không đổi được nền');
         await selectJob(selectedJobId);
-        showToast('Đã đổi nền mới & cập nhật cover_bg.jpg!');
-      } catch (err) { showToast(err.message, true); }
-      finally { btn.disabled = false; }
+        if (keepModalOpen) openBgPreviewModal();
+        showToast('Đã đổi nền mới & cập nhật ảnh bìa!');
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        if (vBtn) vBtn.disabled = false;
+        if (iBtn) iBtn.disabled = false;
+      }
+    }
+
+    $('btnRefreshBgVideo')?.addEventListener('click', () => refreshBgWithSource('pixabay', false));
+    $('btnRefreshBgImage')?.addEventListener('click', () => refreshBgWithSource('unsplash', false));
+
+    function openBgPreviewModal() {
+      const job = selectedJobDetail && selectedJobDetail.job;
+      if (!selectedJobId || !job) {
+        showToast('Bài này chưa có nền. Hãy bấm "Phân tích tất cả" trước.', true);
+        return;
+      }
+      const modal = $('bgPreviewModal');
+      const wrap = $('bgModalMediaWrap');
+      const meta = $('bgModalMeta');
+      const bust = `?t=${Date.now()}`;
+      meta.textContent = `${(job.bg_type || 'gradient').toUpperCase()} (${job.bg_source || '-'}) · ${job.bg_credit || ''}`;
+
+      if (job.bg_type === 'video' && job.bgPublicPath) {
+        const src = `/jobs/${selectedJobId}/${job.bgPublicPath.replace(/^active\//, '')}${bust}`;
+        wrap.innerHTML = `<video src="${src}" controls autoplay loop muted playsinline class="w-full h-full object-cover"></video>`;
+      } else if (job.bg_type === 'image' && job.bgPublicPath) {
+        const src = `/jobs/${selectedJobId}/${job.bgPublicPath.replace(/^active\//, '')}${bust}`;
+        wrap.innerHTML = `<img src="${src}" class="w-full h-full object-cover" />`;
+      } else {
+        wrap.innerHTML = `<div class="w-full h-full bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900 flex items-center justify-center text-xs text-sky-200 px-4 text-center">Nền Gradient động (${job.preset || 'rainy-night'})</div>`;
+      }
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeBgPreviewModal() {
+      const modal = $('bgPreviewModal');
+      const wrap = $('bgModalMediaWrap');
+      if (wrap) wrap.innerHTML = '';
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    $('btnTogglePasteLyrics')?.addEventListener('click', () => {
+      const drawer = $('pasteLyricsDrawer');
+      if (!drawer) return;
+      drawer.classList.toggle('hidden');
+      if (!drawer.classList.contains('hidden')) {
+        // Nếu đang có lời hiện tại và ô dán còn trống, focus ngay cho tiện Ctrl+V
+        $('pasteLyricsInput')?.focus();
+      }
+    });
+
+    $('btnRunRealignLyrics')?.addEventListener('click', async () => {
+      if (!selectedJobId) {
+        showToast('Hãy chọn 1 bài trong Hàng đợi trước.', true);
+        return;
+      }
+      const txt = ($('pasteLyricsInput')?.value || '').trim();
+      if (!txt) {
+        showToast('Hãy dán lời bài hát chuẩn vào ô trước khi bấm căn khớp.', true);
+        return;
+      }
+      const btn = $('btnRunRealignLyrics');
+      const oldTxt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '⏳ Đang căn khớp từng từ...';
+      try {
+        const resp = await fetch(`/api/queue/${encodeURIComponent(selectedJobId)}/realign-lyrics`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lyrics_text: txt }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Căn khớp lại lời thất bại');
+        $('pasteLyricsDrawer')?.classList.add('hidden');
+        await selectJob(selectedJobId);
+        showToast(data.message || 'Đã căn khớp & chia lại lời chuẩn!');
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldTxt;
+      }
     });
 
     $('customBgInput').addEventListener('change', async (e) => {

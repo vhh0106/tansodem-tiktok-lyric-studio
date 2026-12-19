@@ -39,6 +39,17 @@ for p in (str(WEB_DIR), str(SCRIPTS_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+if os.name == "nt" and not getattr(subprocess.Popen, "_tansodem_no_window_patched", False):
+    _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    _orig_popen_init = subprocess.Popen.__init__
+
+    def _silent_popen_init(self, *args, **kwargs):
+        kwargs["creationflags"] = int(kwargs.get("creationflags", 0) or 0) | _CREATE_NO_WINDOW
+        return _orig_popen_init(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = _silent_popen_init  # type: ignore[method-assign]
+    subprocess.Popen._tansodem_no_window_patched = True  # type: ignore[attr-defined]
+
 from audio_downloader import search_tracks, update_ytdlp_package  # noqa: E402
 from brand_config import DEFAULT_OUTRO_BY_PRESET, SERIES_CONFIG, has_brand_logo  # noqa: E402
 from hw_profile import detect_hardware_profile  # noqa: E402
@@ -397,6 +408,23 @@ def api_queue_send_telegram(job_id: str) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class RealignLyricsPayload(BaseModel):
+    lyrics_text: str
+
+
+@app.post("/api/queue/{job_id}/realign-lyrics")
+async def api_queue_realign_lyrics(job_id: str, body: RealignLyricsPayload) -> Dict[str, Any]:
+    try:
+        res = await asyncio.to_thread(qm.realign_job_lyrics, job_id, body.lyrics_text)
+        return {"ok": True, **res}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Căn khớp lại lời thất bại: {exc}") from exc
 
 
 @app.post("/api/downloader/update-ytdlp")
