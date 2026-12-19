@@ -415,7 +415,7 @@ def main() -> int:
         if args.use_launch_plan:
             csv_path = export_schedule_csv(
                 queue_items=csv_records,
-                output_path=OUTPUT_DIR / "LICH_DANG_15_NGAY.csv",
+                output_path=OUTPUT_DIR / "LICH_DANG_30_NGAY.csv",
             )
             print(f"[auto] Đã xuất bảng theo dõi lịch đăng CSV -> {csv_path.name}")
 

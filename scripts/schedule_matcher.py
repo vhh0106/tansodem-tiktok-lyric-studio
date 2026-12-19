@@ -265,7 +265,7 @@ def generate_next_cycle(
 
 def export_schedule_csv(
     queue_items: Optional[List[Dict[str, Any]]] = None,
-    output_path: Path = OUTPUT_DIR / "LICH_DANG_15_NGAY.csv",
+    output_path: Path = OUTPUT_DIR / "LICH_DANG_30_NGAY.csv",
     plan_path: Path = LAUNCH_PLAN_PATH,
 ) -> Path:
     """

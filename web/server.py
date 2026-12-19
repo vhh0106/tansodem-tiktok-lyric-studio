@@ -243,7 +243,7 @@ def api_schedule_export_csv() -> FileResponse:
     snap = qm.get_snapshot()
     csv_path = export_schedule_csv(
         queue_items=snap.get("items", []),
-        output_path=OUTPUT_DIR / "LICH_DANG_15_NGAY.csv",
+        output_path=OUTPUT_DIR / "LICH_DANG_30_NGAY.csv",
     )
     return FileResponse(
         csv_path,

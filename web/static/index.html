@@ -76,7 +76,7 @@
           🎨 Xoay vòng lưới 3 cột
         </button>
         <button id="btnToggleSchedule" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-medium text-xs">
-          📅 Lịch 15 Ngày (Lưới 3 cột)
+          📅 Lịch 30 Ngày (Lưới 3 cột)
         </button>
         <button id="btnClearDone" type="button" class="px-2.5 py-1.5 rounded-xl bg-card hover:bg-slate-800 border border-border text-slate-400 hover:text-slate-200 text-xs">
           🧹 Dọn bài đã xong
@@ -112,7 +112,7 @@
         <div class="flex flex-wrap items-center gap-4">
           <label class="flex items-center gap-1.5 text-slate-200 cursor-pointer">
             <input id="dlAutoMatch" type="checkbox" checked class="accent-cyan-400" />
-            <span>Tự khớp Lịch 15 ngày</span>
+            <span>Tự khớp Lịch 30 ngày</span>
           </label>
           <label class="flex items-center gap-1.5 text-slate-200 cursor-pointer">
             <input id="dlAutoAnalyze" type="checkbox" class="accent-cyan-400" />
@@ -143,14 +143,19 @@
       </div>
     </div>
 
-    <!-- Ngăn kéo: Bảng Lịch 15 Ngày (Lưới 3 cột mô phỏng Profile TikTok) -->
+    <!-- Ngăn kéo: Bảng Lịch 30 Ngày (Lưới 3 cột mô phỏng Profile TikTok) -->
     <div id="scheduleDrawer" class="hidden border-t border-border pt-3 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 class="text-xs font-semibold text-amber-200 uppercase tracking-wider">📅 Lịch phát sóng 15 Ngày — Lưới 3 cột kênh Tần Số Đêm (@tansodem.fm)</h3>
+          <h3 class="text-xs font-semibold text-amber-200 uppercase tracking-wider">📅 Lịch 30 Ngày (Lưới 3 cột) — Kênh Tần Số Đêm (@tansodem.fm)</h3>
           <p class="text-[11px] text-slate-400">Cột 1: Rainy Night (xanh đêm) · Cột 2: Warm Sunset (cam trầm) · Cột 3: Minimal Film (xám phim)</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div class="flex items-center bg-card border border-border rounded-lg p-0.5 text-[11px]">
+            <button type="button" id="schedFilterAll" onclick="setScheduleFilter('all')" class="px-2.5 py-1 rounded-md bg-amber-500/25 text-amber-200 font-semibold">Tất cả (30)</button>
+            <button type="button" id="schedFilter1" onclick="setScheduleFilter('1-15')" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white">Ngày 1–15</button>
+            <button type="button" id="schedFilter2" onclick="setScheduleFilter('16-30')" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white">Ngày 16–30</button>
+          </div>
           <button id="btnMatchSchedule" type="button" class="px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-medium">
             🔄 Tự khớp &amp; Sắp xếp hàng đợi
           </button>
@@ -1219,8 +1224,19 @@
       showToast(`Thư mục output: ${data.path}`);
     });
 
-    // --- Lịch 15 Ngày (Lưới 3 cột) ---
+    // --- Lịch 30 Ngày (Lưới 3 cột) ---
     let scheduleData = null;
+    let scheduleFilter = 'all';
+
+    function setScheduleFilter(mode) {
+      scheduleFilter = mode;
+      const activeCls = 'px-2.5 py-1 rounded-md bg-amber-500/25 text-amber-200 font-semibold';
+      const idleCls = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white';
+      if ($('schedFilterAll')) $('schedFilterAll').className = mode === 'all' ? activeCls : idleCls;
+      if ($('schedFilter1')) $('schedFilter1').className = mode === '1-15' ? activeCls : idleCls;
+      if ($('schedFilter2')) $('schedFilter2').className = mode === '16-30' ? activeCls : idleCls;
+      renderScheduleGrid();
+    }
 
     const COL_THEME = {
       'rainy-night': 'border-sky-500/35 bg-gradient-to-br from-slate-900 via-sky-950/50 to-slate-950',
@@ -1247,8 +1263,18 @@
       const container = $('scheduleGridContainer');
       if (!scheduleData || !scheduleData.slots) return;
 
+      const totalCount = scheduleData.slots.length;
+      if ($('schedFilterAll')) $('schedFilterAll').textContent = `Tất cả (${totalCount})`;
+
+      const filteredSlots = scheduleData.slots.filter(s => {
+        const d = Number(s.day || 0);
+        if (scheduleFilter === '1-15') return d >= 1 && d <= 15;
+        if (scheduleFilter === '16-30') return d >= 16 && d <= 30;
+        return true;
+      });
+
       const byCycle = new Map();
-      for (const s of scheduleData.slots) {
+      for (const s of filteredSlots) {
         const c = s.cycle || 1;
         if (!byCycle.has(c)) byCycle.set(c, []);
         byCycle.get(c).push(s);
