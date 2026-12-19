@@ -54,6 +54,16 @@
         <input id="ecoToggle" type="checkbox" class="accent-emerald-400" />
         <span>Chế độ êm máy (50% luồng)</span>
       </label>
+      <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-card border border-border text-slate-300">
+        <span id="tgStatusDot" class="w-2 h-2 rounded-full bg-slate-500" title="Chưa cấu hình Telegram trong .env"></span>
+        <label class="flex items-center gap-1.5 cursor-pointer select-none">
+          <input id="tgAutoToggle" type="checkbox" class="accent-sky-400" />
+          <span>Tự gửi Telegram</span>
+        </label>
+        <button id="btnTestTelegram" type="button" class="ml-1 px-2 py-0.5 rounded bg-surface hover:bg-slate-800 border border-border text-[11px] text-sky-300">
+          Test Bot
+        </button>
+      </div>
       <div id="envBadges" class="hidden xl:flex items-center gap-1.5"></div>
     </div>
   </header>
@@ -467,6 +477,14 @@
         </div>
       </div>
 
+      <!-- Gửi trọn gói sang Telegram (chỉ bật khi đã có bản final 1080p) -->
+      <div class="bg-surface border border-border rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span id="tgJobStatusBadge" class="text-[11px] text-slate-400">Telegram: Chưa gửi</span>
+        <button id="btnSendTelegram" type="button" disabled class="px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-40 disabled:cursor-not-allowed border border-sky-400/40 text-sky-200 font-medium text-[11px]">
+          ✈️ Gửi sang Telegram
+        </button>
+      </div>
+
       <!-- Gợi ý âm thanh gốc TikTok gắn ẩn 1-3% (chỉ hiện khi có tiktok_sound_hint) -->
       <div id="tiktokSoundHintBox" class="hidden bg-sky-950/50 border border-sky-400/40 rounded-xl p-2.5 text-xs">
         <div class="flex items-center justify-between gap-2">
@@ -832,6 +850,38 @@
         $('captionBox').classList.remove('hidden');
       } else {
         $('captionBox').classList.add('hidden');
+      }
+
+      renderTelegramJobStatus(item);
+    }
+
+    function renderTelegramJobStatus(item) {
+      const btn = $('btnSendTelegram');
+      const badge = $('tgJobStatusBadge');
+      if (!btn || !badge) return;
+      const hasFinalVideo = Boolean(item && item.output_files && item.output_files.video);
+      const st = (item && item.telegram_status) || '';
+      const sentAt = (item && item.telegram_sent_at) || '';
+      const err = (item && item.telegram_error) || '';
+
+      btn.disabled = !hasFinalVideo || st === 'sending';
+      if (st === 'sending') {
+        badge.className = 'text-[11px] text-sky-300';
+        badge.textContent = 'Telegram: Đang gửi trọn gói...';
+      } else if (st === 'sent') {
+        let hhmm = '';
+        if (sentAt) {
+          const m = sentAt.match(/T(\d{2}:\d{2})/);
+          if (m) hhmm = ` lúc ${m[1]}`;
+        }
+        badge.className = 'text-[11px] text-emerald-300 font-medium';
+        badge.textContent = `✓ Đã gửi Telegram${hhmm}`;
+      } else if (st === 'failed') {
+        badge.className = 'text-[11px] text-rose-300';
+        badge.textContent = `⚠ Gửi Telegram lỗi${err ? ': ' + err.slice(0, 60) : ''}`;
+      } else {
+        badge.className = 'text-[11px] text-slate-400';
+        badge.textContent = hasFinalVideo ? 'Telegram: Chưa gửi' : 'Telegram: Cần xuất bản chuẩn 1080p';
       }
     }
 
@@ -1563,6 +1613,7 @@
             $('jobRenderStage').textContent = curItem.error_message ? `Lỗi: ${curItem.error_message}` : (curItem.stage || 'Sẵn sàng');
             $('jobRenderPct').textContent = `${curItem.progress || 0}%`;
             $('jobRenderBar').style.width = `${curItem.progress || 0}%`;
+            renderTelegramJobStatus(curItem);
             if (!prevItem || prevItem.status !== curItem.status) {
               selectJob(selectedJobId);
             }
@@ -1570,6 +1621,81 @@
         }
       };
     }
+
+    async function loadTelegramStatus() {
+      try {
+        const resp = await fetch('/api/telegram/status');
+        if (!resp.ok) return;
+        const st = await resp.json();
+        const dot = $('tgStatusDot');
+        if (dot) {
+          dot.className = st.configured
+            ? 'w-2 h-2 rounded-full bg-emerald-400'
+            : 'w-2 h-2 rounded-full bg-slate-500';
+          dot.title = st.configured
+            ? 'Telegram Bot đã cấu hình trong .env'
+            : 'Chưa cấu hình TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID trong .env';
+        }
+        if ($('tgAutoToggle')) $('tgAutoToggle').checked = Boolean(st.auto_send_telegram);
+      } catch (e) { console.error(e); }
+    }
+
+    $('tgAutoToggle')?.addEventListener('change', async (e) => {
+      try {
+        const resp = await fetch('/api/telegram/toggle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: e.target.checked }),
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+          showToast(data.auto_send_telegram ? 'Đã bật tự động gửi Telegram sau khi xuất 1080p.' : 'Đã tắt tự động gửi Telegram.');
+        }
+      } catch (err) {
+        showToast('Lỗi cập nhật cấu hình Telegram.', true);
+      }
+    });
+
+    $('btnTestTelegram')?.addEventListener('click', async () => {
+      const btn = $('btnTestTelegram');
+      const oldTxt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Đang thử...';
+      try {
+        const resp = await fetch('/api/telegram/test', { method: 'POST' });
+        const data = await resp.json();
+        if (data.ok) {
+          showToast(data.message || 'Kết nối Telegram Bot thành công!');
+          loadTelegramStatus();
+        } else {
+          showToast(data.error || 'Kết nối Telegram Bot thất bại.', true);
+        }
+      } catch (err) {
+        showToast('Không gọi được API kiểm tra Telegram.', true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldTxt;
+      }
+    });
+
+    $('btnSendTelegram')?.addEventListener('click', async () => {
+      if (!selectedJobId) return;
+      const btn = $('btnSendTelegram');
+      btn.disabled = true;
+      try {
+        const resp = await fetch(`/api/queue/${encodeURIComponent(selectedJobId)}/send-telegram`, { method: 'POST' });
+        const data = await resp.json();
+        if (!resp.ok) {
+          showToast(data.detail || 'Không gửi được sang Telegram.', true);
+          btn.disabled = false;
+          return;
+        }
+        showToast('Đang gửi trọn gói 5 phần sang Telegram...');
+      } catch (err) {
+        showToast('Lỗi mạng khi gửi sang Telegram.', true);
+        btn.disabled = false;
+      }
+    });
 
     (async function init() {
       const resp = await fetch('/api/bootstrap');
@@ -1582,6 +1708,8 @@
         ['Unsplash', env.has_unsplash],
         ['Pixabay', env.has_pixabay],
       ].map(([n, ok]) => `<span class="px-2 py-0.5 rounded-full border text-[10px] ${ok ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-border bg-card text-slate-500'}">${ok ? '●' : '○'} ${n}</span>`).join('');
+
+      await loadTelegramStatus();
 
       queueSnap = bootstrapData.queue || queueSnap;
       renderQueueCards();

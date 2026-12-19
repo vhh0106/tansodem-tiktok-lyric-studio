@@ -141,6 +141,7 @@ def _write_cli_batch_summary(completed: List[Dict[str, Any]]) -> None:
         ])
     summary_path.write_text("\n".join(lines), encoding="utf-8")
     print(f"[auto] Đã xuất file tổng hợp lịch đăng -> {summary_path.name}")
+    return summary_path
 
 
 def main() -> int:
@@ -197,8 +198,28 @@ def main() -> int:
     parser.add_argument("--eco", action="store_true", help="Chế độ êm máy (giảm 50% luồng render).")
     parser.add_argument("--hw-accel", choices=["auto", "off"], default="auto")
     parser.add_argument("--force-rebundle", action="store_true")
+    # Telegram Bot Notifier
+    parser.add_argument("--send-telegram", action="store_true", help="Ép gửi trọn gói sang Telegram sau khi render final 1080p.")
+    parser.add_argument("--no-telegram", action="store_true", help="Tắt tự động gửi Telegram ở lượt chạy này.")
+    parser.add_argument("--test-telegram", action="store_true", help="Chỉ kiểm tra kết nối Telegram Bot rồi thoát.")
 
     args = parser.parse_args()
+
+    if args.test_telegram:
+        from telegram_notifier import test_connection
+
+        res = test_connection()
+        if res.get("ok"):
+            print(f"[Telegram] Kết nối thành công! Bot: @{res.get('bot_username') or 'bot'}")
+            return 0
+        print(f"[Telegram] Kết nối thất bại: {res.get('error')}", file=sys.stderr)
+        return 1
+
+    tg_override: Optional[bool] = None
+    if args.no_telegram:
+        tg_override = False
+    elif args.send_telegram:
+        tg_override = True
 
     try:
         _check_environment()
@@ -359,6 +380,7 @@ def main() -> int:
                     eco_mode=args.eco,
                     hw_accel=args.hw_accel,
                     force_rebundle=(args.force_rebundle and idx == 1),
+                    send_telegram=tg_override,
                     on_log=lambda m: print(m),
                 )
 
@@ -366,6 +388,7 @@ def main() -> int:
                 completed_finals.append(
                     {
                         "output_stem": payload["outputStem"],
+                        "song_title": payload.get("songTitle") or payload["outputStem"],
                         "preset": payload["preset"],
                         "series_badge": res.get("series_badge", ""),
                         "scheduled_day": payload.get("scheduled_day"),
@@ -411,7 +434,24 @@ def main() -> int:
         final_shared = [b for b in shared_bgs_to_move if b not in shared_bg_had_failure]
         if final_shared:
             _move_to_processed(final_shared)
-        _write_cli_batch_summary(completed_finals)
+        summary_path = _write_cli_batch_summary(completed_finals)
+        if len(completed_finals) >= 2:
+            try:
+                from telegram_notifier import send_batch_summary, should_auto_send
+
+                if should_auto_send(override=tg_override):
+                    send_batch_summary(
+                        summary_data={
+                            "succeeded": len(completed_finals),
+                            "failed": failed,
+                            "total": len(completed_finals) + failed,
+                            "titles": [x.get("song_title") or x.get("output_stem") for x in completed_finals],
+                        },
+                        summary_file_path=summary_path,
+                        on_log=lambda m: print(m),
+                    )
+            except Exception as tg_exc:
+                print(f"[Telegram] Cảnh báo gửi tổng kết lô: {tg_exc}")
         if args.use_launch_plan:
             csv_path = export_schedule_csv(
                 queue_items=csv_records,

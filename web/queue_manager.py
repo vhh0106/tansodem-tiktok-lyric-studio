@@ -1107,6 +1107,7 @@ class QueueManager:
 
     def _render_worker(self) -> None:
         completed_finals: List[Dict[str, Any]] = []
+        batch_failed = 0
         first_in_batch = True
 
         while True:
@@ -1187,6 +1188,9 @@ class QueueManager:
                             it["caption"] = res["caption"]
                             it["episode"] = res["episode"]
                             it["series_badge"] = res["series_badge"]
+                            it["telegram_status"] = res.get("telegram_status", "skipped")
+                            it["telegram_sent_at"] = res.get("telegram_sent_at", "")
+                            it["telegram_error"] = res.get("telegram_error", "")
                         self._save_index()
                         self._notify()
 
@@ -1194,6 +1198,7 @@ class QueueManager:
                     completed_finals.append(
                         {
                             "output_stem": job_data.get("outputStem", ""),
+                            "song_title": job_data.get("songTitle") or job_data.get("outputStem", ""),
                             "preset": job_data.get("preset", "rainy-night"),
                             "series_badge": res.get("series_badge", ""),
                             "video_filename": res.get("video_filename", ""),
@@ -1203,6 +1208,7 @@ class QueueManager:
                         }
                     )
             except Exception as exc:
+                batch_failed += 1
                 self._append_log(f"[Queue/Render] LỖI '{target_id}': {exc}")
                 with self._lock:
                     it = self._find_item(target_id)
@@ -1213,12 +1219,101 @@ class QueueManager:
                         self._save_index()
                         self._notify()
 
-        # Sau khi xong lô >= 2 bài final -> xuất file tổng hợp lịch đăng tuần
+        # Sau khi xong lô >= 2 bài final -> xuất file tổng hợp lịch đăng tuần & gửi tóm tắt Telegram
         summary_path = self._write_batch_summary_file(completed_finals)
         if summary_path is not None:
             with self._lock:
                 self._last_batch_summary_file = summary_path.name
                 self._notify()
+        if len(completed_finals) >= 2:
+            try:
+                from telegram_notifier import send_batch_summary, should_auto_send
+
+                if should_auto_send():
+                    send_batch_summary(
+                        summary_data={
+                            "succeeded": len(completed_finals),
+                            "failed": batch_failed,
+                            "total": len(completed_finals) + batch_failed,
+                            "titles": [x.get("song_title") or x.get("output_stem") for x in completed_finals],
+                        },
+                        summary_file_path=summary_path,
+                        on_log=self._append_log,
+                    )
+            except Exception as tg_exc:
+                self._append_log(f"[Telegram] Cảnh báo gửi tổng kết lô: {tg_exc}")
+
+    def send_job_to_telegram_async(self, job_id: str) -> Dict[str, Any]:
+        """Gửi thủ công (hoặc gửi lại) trọn gói 5 tin nhắn Telegram cho 1 bài đã render final 1080p."""
+        with self._lock:
+            item = self._find_item(job_id)
+            if item is None:
+                raise KeyError("Không tìm thấy job.")
+            out = item.get("output_files") or {}
+            video_name = out.get("video") or ""
+            if not video_name or not (OUTPUT_DIR / video_name).exists():
+                raise ValueError("Bài này chưa có bản xuất chuẩn 1080p (final) để gửi sang Telegram.")
+            item["telegram_status"] = "sending"
+            item["telegram_error"] = ""
+            self._save_index()
+            self._notify()
+            item_copy = copy.deepcopy(item)
+
+        def _worker() -> None:
+            try:
+                from telegram_notifier import send_job_package
+
+                jdir = self.job_dir(job_id)
+                job_data = self.read_job_json(job_id) or {}
+                out_files = item_copy.get("output_files") or {}
+                res = send_job_package(
+                    job_data=job_data,
+                    output_files={
+                        "video_filename": out_files.get("video", ""),
+                        "video_path": str(OUTPUT_DIR / out_files["video"]) if out_files.get("video") else "",
+                        "cover_filename": out_files.get("cover", ""),
+                        "cover_path": str(OUTPUT_DIR / out_files["cover"]) if out_files.get("cover") else "",
+                        "caption_filename": out_files.get("caption", ""),
+                        "caption_path": str(OUTPUT_DIR / out_files["caption"]) if out_files.get("caption") else "",
+                        "caption": item_copy.get("caption"),
+                        "render_seconds": item_copy.get("render_seconds", 0.0),
+                        "episode": item_copy.get("episode", 0),
+                        "series_badge": item_copy.get("series_badge", ""),
+                    },
+                    on_log=self._append_log,
+                )
+                with self._lock:
+                    cur = self._find_item(job_id)
+                    if cur is not None:
+                        if res.get("ok"):
+                            cur["telegram_status"] = "sent"
+                            cur["telegram_sent_at"] = res.get("sent_at", "")
+                            cur["telegram_error"] = ""
+                        else:
+                            cur["telegram_status"] = "failed"
+                            cur["telegram_error"] = str(res.get("reason") or "Không gửi được Telegram")
+                        self._save_index()
+                        self._notify()
+                if (jdir / "job.json").exists():
+                    job_data["telegram_status"] = "sent" if res.get("ok") else "failed"
+                    job_data["telegram_sent_at"] = res.get("sent_at", "")
+                    job_data["telegram_error"] = "" if res.get("ok") else str(res.get("reason") or "")
+                    (jdir / "job.json").write_text(
+                        json.dumps(job_data, ensure_ascii=False, indent=2) + "\n",
+                        encoding="utf-8",
+                    )
+            except Exception as exc:
+                self._append_log(f"[Telegram] Gửi thủ công '{job_id}' lỗi: {exc}")
+                with self._lock:
+                    cur = self._find_item(job_id)
+                    if cur is not None:
+                        cur["telegram_status"] = "failed"
+                        cur["telegram_error"] = str(exc)
+                        self._save_index()
+                        self._notify()
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"started": True, "job_id": job_id}
 
     def sync_job_for_studio(self, job_id: str) -> None:
         """Đồng bộ 1 job sang `remotion/public/active/` và `current_job.json` để mở Remotion Studio."""

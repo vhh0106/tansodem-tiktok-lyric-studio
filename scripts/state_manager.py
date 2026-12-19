@@ -109,6 +109,8 @@ def update_brand_settings(updates: Dict[str, Any]) -> Dict[str, Any]:
         bs["outro_duration"] = round(min(3.5, max(1.5, float(updates["outro_duration"]))), 2)
     if "outro_text" in updates and updates["outro_text"] is not None:
         bs["outro_text"] = str(updates["outro_text"]).strip()
+    if "auto_send_telegram" in updates and updates["auto_send_telegram"] is not None:
+        bs["auto_send_telegram"] = bool(updates["auto_send_telegram"])
 
     state["brand_settings"] = bs
     save_state(state)

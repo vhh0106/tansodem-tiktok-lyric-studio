@@ -246,6 +246,7 @@ def render_job(
     eco_mode: bool = False,
     hw_accel: str = "auto",
     force_rebundle: bool = False,
+    send_telegram: Optional[bool] = None,
     on_progress: Optional[Callable[[int, str], None]] = None,
     on_log: Optional[Callable[[str], None]] = None,
 ) -> Dict[str, Any]:
@@ -423,12 +424,55 @@ def render_job(
                 commit_series_episode(series_id, effective_episode)
 
         elapsed = round(time.time() - started_at, 2)
+
+        telegram_status = "skipped"
+        telegram_sent_at = ""
+        telegram_error = ""
+
+        # 4. Tự động gửi trọn gói sang Telegram CHỈ KHI render bản final 1080p (cô lập lỗi nghiêm ngặt)
+        if not is_draft:
+            try:
+                from telegram_notifier import send_job_package, should_auto_send
+
+                if should_auto_send(override=send_telegram):
+                    if on_progress:
+                        on_progress(99, "Đang gửi trọn gói sang Telegram...")
+                    tg_res = send_job_package(
+                        job_data=props_for_render,
+                        output_files={
+                            "video_filename": output_mp4.name,
+                            "video_path": str(output_mp4),
+                            "cover_filename": cover_filename,
+                            "cover_path": str(output_dir / cover_filename) if cover_filename else "",
+                            "caption_filename": caption_filename,
+                            "caption_path": str(output_dir / caption_filename) if caption_filename else "",
+                            "caption": caption_data,
+                            "render_seconds": elapsed,
+                            "episode": effective_episode,
+                            "series_badge": props_for_render.get("series_badge", ""),
+                        },
+                        on_log=on_log,
+                    )
+                    if tg_res.get("ok"):
+                        telegram_status = "sent"
+                        telegram_sent_at = str(tg_res.get("sent_at") or "")
+                    elif tg_res.get("skipped"):
+                        telegram_status = "skipped"
+            except Exception as tg_exc:
+                telegram_status = "failed"
+                telegram_error = str(tg_exc)
+                if on_log:
+                    on_log(f"[Telegram] Cảnh báo (không ảnh hưởng file đã xuất): {tg_exc}")
+
         if on_progress:
             on_progress(100, f"Hoàn tất trong {elapsed:.1f} giây!")
 
-        # Lưu lại số tập thực tế đã render vào job.json của job_dir (nếu là final)
+        # Lưu lại số tập thực tế & trạng thái Telegram vào job.json của job_dir (nếu là final)
         if not is_draft and (job_dir / "job.json").exists():
             props_for_render["is_draft"] = False
+            props_for_render["telegram_status"] = telegram_status
+            props_for_render["telegram_sent_at"] = telegram_sent_at
+            props_for_render["telegram_error"] = telegram_error
             (job_dir / "job.json").write_text(
                 json.dumps(props_for_render, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
@@ -447,6 +491,9 @@ def render_job(
             "cover_filename": cover_filename,
             "caption_filename": caption_filename,
             "caption": caption_data,
+            "telegram_status": telegram_status,
+            "telegram_sent_at": telegram_sent_at,
+            "telegram_error": telegram_error,
         }
     finally:
         try:

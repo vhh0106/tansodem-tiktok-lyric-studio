@@ -334,6 +334,71 @@ async def api_schedule_download_slot(day: int, body: ScheduleDownloadSlotPayload
         raise HTTPException(status_code=500, detail=f"Tải nhạc vào Ngày {day} thất bại: {exc}") from exc
 
 
+# --- Telegram Bot Notifier Endpoints ---
+
+class TelegramTogglePayload(BaseModel):
+    enabled: bool
+
+
+@app.get("/api/telegram/status")
+def api_telegram_status() -> Dict[str, Any]:
+    from telegram_notifier import get_telegram_config
+
+    cfg = get_telegram_config()
+    return {
+        "configured": bool(cfg["configured"]),
+        "has_token": bool(cfg["has_token"]),
+        "has_chat_id": bool(cfg["has_chat_id"]),
+        "auto_send_telegram": bool(cfg["auto_send_telegram"]),
+    }
+
+
+@app.post("/api/telegram/toggle")
+def api_telegram_toggle(body: TelegramTogglePayload) -> Dict[str, Any]:
+    updated = update_brand_settings({"auto_send_telegram": bool(body.enabled)})
+    return {
+        "ok": True,
+        "auto_send_telegram": bool(updated.get("auto_send_telegram", True)),
+    }
+
+
+@app.post("/api/telegram/test")
+async def api_telegram_test() -> Dict[str, Any]:
+    from telegram_notifier import test_connection
+
+    res = await asyncio.to_thread(test_connection)
+    if res.get("ok"):
+        bot_u = res.get("bot_username") or "bot"
+        return {
+            "ok": True,
+            "bot_username": bot_u,
+            "message": f"Kết nối thành công! Bot @{bot_u} đã gửi tin nhắn thử tới Telegram.",
+        }
+    return {
+        "ok": False,
+        "bot_username": "",
+        "error": res.get("error") or "Không thể kết nối Telegram Bot.",
+    }
+
+
+@app.post("/api/queue/{job_id}/send-telegram")
+def api_queue_send_telegram(job_id: str) -> Dict[str, Any]:
+    from telegram_notifier import is_telegram_configured
+
+    if not is_telegram_configured():
+        raise HTTPException(
+            status_code=400,
+            detail="Chưa cấu hình TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong file .env.",
+        )
+    try:
+        res = qm.send_job_to_telegram_async(job_id)
+        return {"ok": True, **res, "queue": qm.get_snapshot()}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/api/downloader/update-ytdlp")
 async def api_update_ytdlp() -> Dict[str, Any]:
     res = await asyncio.to_thread(update_ytdlp_package)

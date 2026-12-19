@@ -54,6 +54,7 @@ DEFAULT_BRAND_SETTINGS: Dict[str, Any] = {
     "show_outro": True,
     "outro_duration": 2.2,                # 1.5 - 3.5 giây
     "outro_text": "Ghé lại Tần Số Đêm mỗi tối 22h nhé.",
+    "auto_send_telegram": os.environ.get("TELEGRAM_AUTO_SEND", "true").strip().lower() not in ("0", "false", "no", "off"),
 }
 
 SERIES_CONFIG: Dict[str, Dict[str, Any]] = {
