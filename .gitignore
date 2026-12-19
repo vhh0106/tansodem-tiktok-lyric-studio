@@ -9,6 +9,9 @@ __pycache__/
 *.py[cod]
 *.pyo
 .pytest_cache/
+dist/
+build/
+*.spec
 
 # Node & Remotion build/cache
 remotion/node_modules/

@@ -25,3 +25,9 @@ cp .env.example .env
 ## Khởi chạy 1 chạm
 - **Mở Giao diện Web:** `./start_ui.sh` (macOS/Linux) hoặc nhấp đúp `MO_GIAO_DIEN.bat` (Windows).
 - **Chạy hàng loạt CLI:** thả file vào `input/` rồi chạy `./run.sh` (hoặc `TAO_VIDEO.bat`), hỗ trợ `--use-launch-plan`, `--download-url`, `--urls-file`, `--quality draft`.
+
+## Đóng gói thành phần mềm Windows (`.exe` & bộ cài `Setup.exe`)
+- **Tải sẵn bản đóng gói từ GitHub Actions:** Mở tab **Actions** trên GitHub -> chọn workflow **Build Windows Desktop App (.exe & Setup)** -> tải `TanSoDemStudio-Windows-Installer` (`TanSoDemStudio_Setup.exe`) hoặc `TanSoDemStudio-Windows-Portable` (`.zip`).
+- **Tự đóng gói trực tiếp trên máy Windows:** Nhấp đúp `BUILD_WINDOWS.bat` ở thư mục gốc. Script sẽ tự cài `pywebview` + `pyinstaller`, tạo `dist/TanSoDemStudio/TanSoDemStudio.exe`, nén bản Portable `.zip`, và biên dịch `dist/TanSoDemStudio_Setup.exe` nếu máy có Inno Setup 6.
+- **Lưu ý lần đầu trên máy Windows mới:** Chạy 1 lần file `CAI_DAT_LAN_DAU.bat` trong thư mục phần mềm để tự kiểm tra FFmpeg và cài thư viện `remotion/node_modules` (cần cài sẵn Node.js LTS), sau đó chỉ cần mở `TanSoDemStudio.exe`.
+

@@ -1,0 +1,73 @@
+name: Build Windows Desktop App (.exe & Setup)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "desktop/**"
+      - "web/**"
+      - "scripts/**"
+      - "config/**"
+      - "assets/brand/**"
+      - "requirements.txt"
+      - ".github/workflows/build-windows.yml"
+
+jobs:
+  build-windows:
+    name: Build TanSoDemStudio.exe (Windows x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies (CPU torch + Studio Pro + Desktop)
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+          pip install -r desktop/requirements_desktop.txt
+
+      - name: Smoke-test desktop launcher (--self-check)
+        shell: pwsh
+        run: |
+          python desktop/app.py --self-check
+
+      - name: Build TanSoDemStudio.exe & Portable ZIP
+        shell: pwsh
+        run: |
+          python desktop/build_windows.py --zip
+
+      - name: Build Windows Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "desktop\installer.iss"
+
+      - name: Upload Windows Installer (TanSoDemStudio_Setup.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TanSoDemStudio-Windows-Installer
+          path: dist/TanSoDemStudio_Setup.exe
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Windows Portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: TanSoDemStudio-Windows-Portable
+          path: dist/TanSoDemStudio-Windows-Portable.zip
+          retention-days: 30
+          if-no-files-found: error
