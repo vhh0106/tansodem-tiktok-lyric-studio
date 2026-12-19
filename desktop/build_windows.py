@@ -71,43 +71,58 @@ title Tan So Dem Studio Pro - Cai dat lan dau
 cd /d "%~dp0"
 
 echo ========================================================
-echo   TAN SO DEM (@tansodem.fm) - CAI DAT PHU TRO LAN DAU
+echo   TAN SO DEM - CAI DAT PHU TRO LAN DAU
 echo ========================================================
 echo.
 
 where node >nul 2>&1
-if errorlevel 1 (
-    echo [CANH BAO] Chua tim thay Node.js tren may!
-    echo Vui long cai Node.js LTS (https://nodejs.org) de render video Remotion.
-) else (
-    echo [OK] Da tim thay Node.js. Dang cai thu vien Remotion...
-    if not exist "remotion\\node_modules" (
-        pushd remotion
-        call npm install
-        popd
-    ) else (
-        echo [OK] Thu vien remotion\\node_modules da co san.
-    )
-)
+if errorlevel 1 goto :no_node
 
+echo [OK] Da tim thay Node.js. Dang kiem tra thu vien Remotion...
+if exist "remotion\\node_modules" goto :remotion_ok
+echo Dang cai thu vien Remotion - vui long doi 1-2 phut...
+pushd remotion
+call npm install
+popd
+goto :check_ffmpeg
+
+:remotion_ok
+echo [OK] Thu vien remotion\\node_modules da co san.
+goto :check_ffmpeg
+
+:no_node
+echo [CANH BAO] Chua tim thay Node.js tren may!
+echo Vui long tai va cai Node.js LTS tai: https://nodejs.org
+echo Sau khi cai Node.js xong, chay lai file nay de cai Remotion.
+
+:check_ffmpeg
 echo.
 where ffmpeg >nul 2>&1
-if errorlevel 1 (
-    echo [CANH BAO] Chua tim thay FFmpeg trong PATH!
-    echo Co the cai nhanh bang lenh: winget install Gyan.FFmpeg
-) else (
-    echo [OK] Da tim thay FFmpeg.
-)
+if errorlevel 1 goto :no_ffmpeg
+echo [OK] Da tim thay FFmpeg.
+goto :check_env
 
-if not exist ".env" (
-    if exist ".env.example" (
-        copy /Y ".env.example" ".env" >nul
-        echo [OK] Da tao file .env mau (co the dien GEMINI_API_KEY / PIXABAY_API_KEY neu muon).
-    )
-)
+:no_ffmpeg
+echo [CANH BAO] Chua tim thay FFmpeg trong PATH!
+echo Cai nhanh bang lenh trong PowerShell: winget install Gyan.FFmpeg
 
+:check_env
 echo.
+if exist ".env" goto :env_ok
+if exist ".env.example" (
+    copy /Y ".env.example" ".env" >nul
+    echo [OK] Da tao file .env mau ngay trong thu muc nay.
+)
+goto :done
+
+:env_ok
+echo [OK] Da co san file .env.
+
+:done
+echo.
+echo ========================================================
 echo Hoan tat! Hay mo file TanSoDemStudio.exe de bat dau.
+echo ========================================================
 pause
 """
 
@@ -243,9 +258,9 @@ def stage_runtime_files(app_dir: Path) -> None:
     if cur_job.exists():
         cur_job.unlink()
 
-    # Ghi script cài đặt phụ trợ lần đầu cho máy Windows mới
+    # Ghi script cài đặt phụ trợ lần đầu cho máy Windows mới (chuẩn CRLF cho cmd.exe)
     first_run_path = app_dir / "CAI_DAT_LAN_DAU.bat"
-    first_run_path.write_text(FIRST_RUN_BAT, encoding="utf-8")
+    first_run_path.write_text(FIRST_RUN_BAT, encoding="utf-8", newline="\r\n")
 
     # Đảm bảo tuyệt đối không có .env lọt vào bản phát hành
     leaked_env = app_dir / ".env"
