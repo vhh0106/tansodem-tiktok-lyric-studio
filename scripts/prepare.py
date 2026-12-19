@@ -344,6 +344,18 @@ def find_best_energy_segment(audio_path: Path, clip_duration: float = HIGHLIGHT_
 
 
 def _has_cuda_gpu() -> bool:
+    if os.environ.get("WHISPER_DEVICE", "").strip().lower() == "cpu":
+        return False
+    # Trên Windows, ctranslate2/faster-whisper cần cublas64_12.dll để chạy CUDA.
+    # Nếu máy có driver NVIDIA nhưng chưa cài CUDA Toolkit 12, tự hạ sang CPU int8 để tránh lỗi lúc transcribe.
+    if os.name == "nt":
+        import ctypes
+
+        try:
+            ctypes.WinDLL("cublas64_12.dll")
+        except OSError:
+            print("[lyrics] Không tìm thấy cublas64_12.dll trên Windows -> Tự động dùng CPU (int8) ổn định.")
+            return False
     try:
         import ctranslate2
 
@@ -359,11 +371,16 @@ def _has_cuda_gpu() -> bool:
         return False
 
 
-def load_whisper_model(preferred_model: Optional[str] = None) -> Any:
+def _is_cuda_runtime_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(k in msg for k in ("cublas", "cudnn", "cudart", "cuda", ".dll", "cannot be loaded"))
+
+
+def load_whisper_model(preferred_model: Optional[str] = None, force_cpu: bool = False) -> Any:
     import stable_whisper
 
     requested = (preferred_model or os.environ.get("WHISPER_MODEL") or "medium").strip()
-    use_cuda = _has_cuda_gpu()
+    use_cuda = False if force_cpu else _has_cuda_gpu()
     cache_key = f"{requested}:{'cuda' if use_cuda else 'cpu'}"
     if cache_key in _MODEL_CACHE:
         return _MODEL_CACHE[cache_key]
@@ -374,10 +391,10 @@ def load_whisper_model(preferred_model: Optional[str] = None) -> Any:
         candidates.append((requested, "cuda", "int8_float16"))
         if requested != "small":
             candidates.append(("small", "cuda", "float16"))
-    else:
-        candidates.append((requested, "cpu", "int8"))
-        if requested != "small":
-            candidates.append(("small", "cpu", "int8"))
+    # Luôn có phương án dự phòng CPU int8 ngay phía sau
+    candidates.append((requested, "cpu", "int8"))
+    if requested != "small":
+        candidates.append(("small", "cpu", "int8"))
 
     last_err: Optional[Exception] = None
     for model_name, device, compute_type in candidates:
@@ -399,8 +416,8 @@ def load_whisper_model(preferred_model: Optional[str] = None) -> Any:
             print(f"[lyrics] Không nạp được {model_name}/{device}/{compute_type}: {exc}")
 
     try:
-        fallback_name = "small" if not use_cuda else requested
-        model = stable_whisper.load_model(fallback_name, device="cuda" if use_cuda else "cpu")
+        fallback_name = "small"
+        model = stable_whisper.load_model(fallback_name, device="cpu")
         _MODEL_CACHE[cache_key] = model
         return model
     except Exception as exc:
@@ -744,6 +761,18 @@ def generate_synced_lyrics(
     elif lyrics_path is not None and lyrics_path.exists():
         raw_text = lyrics_path.read_text(encoding="utf-8-sig").strip()
 
+    def _invoke_with_cpu_fallback(fn):
+        nonlocal model
+        try:
+            return fn(model)
+        except Exception as exc:
+            if _is_cuda_runtime_error(exc):
+                print(f"[lyrics] Lỗi thư viện CUDA/cuBLAS khi chạy ({exc}) -> Tự chuyển sang CPU (int8) và chạy lại...")
+                _MODEL_CACHE.clear()
+                model = load_whisper_model(whisper_model_name, force_cpu=True)
+                return fn(model)
+            raise
+
     if raw_text:
         print("[lyrics] Có lời gốc (.txt) -> Chạy Forced Alignment trên audio_clean.wav...")
         segments_words: List[List[Dict[str, Any]]] = []
@@ -751,7 +780,9 @@ def generate_synced_lyrics(
         if trim_start_sec > 0.5:
             try:
                 full_audio_16k = _load_audio_16k_float32(full_audio_wav)
-                full_res = model.align(full_audio_16k, raw_text, language="vi", original_split=True)
+                full_res = _invoke_with_cpu_fallback(
+                    lambda m: m.align(full_audio_16k, raw_text, language="vi", original_split=True)
+                )
                 segments_words = _slice_segments_to_window(
                     _extract_segments_from_result(full_res), trim_start_sec, duration_sec
                 )
@@ -759,7 +790,9 @@ def generate_synced_lyrics(
                 print(f"[lyrics] Cảnh báo align bản full thất bại ({exc}), thử align trực tiếp trên audio_clean.wav...")
 
         if not segments_words:
-            res = model.align(clip_audio_16k, raw_text, language="vi", original_split=True)
+            res = _invoke_with_cpu_fallback(
+                lambda m: m.align(clip_audio_16k, raw_text, language="vi", original_split=True)
+            )
             segments_words = _extract_segments_from_result(res)
 
         if segments_words:
@@ -788,7 +821,9 @@ def generate_synced_lyrics(
         return formatted, "align"
 
     print("[lyrics] Không có .txt -> Chạy transcribe(language='vi') trên audio_clean.wav...")
-    res = model.transcribe(clip_audio_16k, language="vi", word_timestamps=True, vad=False)
+    res = _invoke_with_cpu_fallback(
+        lambda m: m.transcribe(clip_audio_16k, language="vi", word_timestamps=True, vad=False)
+    )
     segments_words = _extract_segments_from_result(res)
     formatted = format_lyric_lines(
         segments_words,
