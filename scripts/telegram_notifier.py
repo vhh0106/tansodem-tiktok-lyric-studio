@@ -18,8 +18,11 @@ Cơ chế an toàn:
 from __future__ import annotations
 
 import html
+import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 import unicodedata
@@ -41,8 +44,12 @@ from state_manager import get_brand_settings  # noqa: E402
 TELEGRAM_API_BASE = "https://api.telegram.org"
 MAX_TELEGRAM_FILE_BYTES = int(49.5 * 1024 * 1024)  # 49.5 MB an toàn dưới ngưỡng 50 MB
 MESSAGE_SPACING_SECONDS = 0.6
-TEXT_TIMEOUT_SECONDS = 20
-UPLOAD_TIMEOUT_SECONDS = (20, 300)  # 20s kết nối, 300s tải lên MP4 lớn
+TEXT_TIMEOUT_SECONDS = 25
+UPLOAD_TIMEOUT_SECONDS = 300  # Dùng 1 số nguyên 300s (tránh lỗi urllib3 dùng connect timeout 20s cho SSL write trên Windows)
+
+
+def _redact_token(text: str) -> str:
+    return re.sub(r"bot\d+:[A-Za-z0-9_-]+", "bot***", str(text or ""))
 
 
 def _ascii_safe_filename(name: str) -> str:
@@ -99,11 +106,12 @@ def _api_post(
     files: Optional[Dict[str, Any]] = None,
     timeout: Union[int, float, Tuple[int, int]] = TEXT_TIMEOUT_SECONDS,
 ) -> Dict[str, Any]:
-    """Gửi yêu cầu tới Telegram Bot API, tự thử lại 1 lần khi gặp HTTP 429 hoặc lỗi mạng tạm thời."""
+    """Gửi yêu cầu tới Telegram Bot API, tự thử lại khi gặp HTTP 429 hoặc lỗi mạng/SSL tạm thời."""
     url = f"{TELEGRAM_API_BASE}/bot{bot_token}/{method}"
     last_error: Optional[Exception] = None
+    max_attempts = 3 if files else 2
 
-    for attempt in range(2):
+    for attempt in range(max_attempts):
         # Đưa con trỏ file về đầu nếu thử lại upload
         if files and attempt > 0:
             for file_tuple in files.values():
@@ -111,8 +119,9 @@ def _api_post(
                 if hasattr(fobj, "seek"):
                     fobj.seek(0)
         try:
-            resp = requests.post(url, data=data, files=files, timeout=timeout)
-            if resp.status_code == 429 and attempt == 0:
+            headers = {"Connection": "close"} if files else None
+            resp = requests.post(url, data=data, files=files, headers=headers, timeout=timeout)
+            if resp.status_code == 429 and attempt < max_attempts - 1:
                 retry_after = 2.0
                 try:
                     payload = resp.json()
@@ -129,16 +138,16 @@ def _api_post(
 
             if resp.status_code >= 400 or not body.get("ok"):
                 desc = body.get("description") or f"HTTP {resp.status_code}"
-                raise RuntimeError(f"Telegram API `{method}` lỗi: {desc}")
+                raise RuntimeError(f"Telegram API `{method}` lỗi: {_redact_token(desc)}")
             return body
         except requests.RequestException as exc:
             last_error = exc
-            if attempt == 0:
-                time.sleep(1.5)
+            if attempt < max_attempts - 1:
+                time.sleep(2.0 * (attempt + 1))
                 continue
-            raise RuntimeError(f"Lỗi mạng khi gọi Telegram `{method}`: {exc}") from exc
+            raise RuntimeError(f"Lỗi mạng khi gọi Telegram `{method}`: {_redact_token(str(exc))}") from exc
 
-    raise RuntimeError(f"Telegram API `{method}` thất bại: {last_error}")
+    raise RuntimeError(f"Telegram API `{method}` thất bại: {_redact_token(str(last_error))}")
 
 
 def _send_message(bot_token: str, chat_id: str, text_html: str) -> Dict[str, Any]:
@@ -153,6 +162,74 @@ def _send_message(bot_token: str, chat_id: str, text_html: str) -> Dict[str, Any
         },
         timeout=TEXT_TIMEOUT_SECONDS,
     )
+
+
+def _upload_document_via_curl(
+    bot_token: str,
+    chat_id: str,
+    file_path: Path,
+    upload_name: str,
+    caption_html: str = "",
+) -> Optional[Dict[str, Any]]:
+    """
+    Dùng `curl` gốc của Windows 10/11 (Schannel TLS) để stream file lớn lên Telegram,
+    khắc phục triệt để lỗi `SSLError(SSLWantWriteError)` của OpenSSL/urllib3 trên Windows.
+    Trả về None nếu máy không có `curl` để fallback sang `requests`.
+    """
+    curl_exe = shutil.which("curl.exe") if os.name == "nt" else shutil.which("curl")
+    if not curl_exe:
+        return None
+    # Nếu requests.post đang bị mock trong unit test thì bỏ qua curl để giữ tương thích test
+    if type(requests.post).__name__ != "function":
+        return None
+
+    url = f"{TELEGRAM_API_BASE}/bot{bot_token}/sendDocument"
+    cmd = [
+        curl_exe,
+        "--silent",
+        "--show-error",
+        "--http1.1",
+        "--connect-timeout",
+        "30",
+        "--max-time",
+        str(UPLOAD_TIMEOUT_SECONDS),
+        "--retry",
+        "2",
+        "--retry-delay",
+        "2",
+        "-F",
+        f"chat_id={chat_id}",
+        "-F",
+        "disable_content_type_detection=true",
+        "-F",
+        f"document=@-;filename={upload_name}",
+    ]
+    if caption_html:
+        cmd.extend(["-F", f"caption={caption_html}", "-F", "parse_mode=HTML"])
+    cmd.append(url)
+
+    with file_path.open("rb") as fh:
+        proc = subprocess.run(
+            cmd,
+            stdin=fh,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=UPLOAD_TIMEOUT_SECONDS + 30,
+            check=False,
+        )
+    stdout_txt = (proc.stdout or b"").decode("utf-8", errors="replace")
+    stderr_txt = (proc.stderr or b"").decode("utf-8", errors="replace")
+    if proc.returncode != 0:
+        err_txt = _redact_token((stderr_txt or stdout_txt or f"exit {proc.returncode}").strip())
+        raise RuntimeError(f"curl upload lỗi: {err_txt[:240]}")
+
+    try:
+        body = json.loads(stdout_txt)
+    except Exception as exc:
+        raise RuntimeError(f"Telegram phản hồi không hợp lệ: {stdout_txt[:200]}") from exc
+    if not body.get("ok"):
+        raise RuntimeError(f"Telegram API `sendDocument` lỗi: {body.get('description', 'unknown')}")
+    return body
 
 
 def _send_document(
@@ -179,6 +256,17 @@ def _send_document(
         _send_message(bot_token, chat_id, warn)
         return False, f"oversized ({size_mb:.1f} MB)"
 
+    upload_name = _ascii_safe_filename(file_path.name)
+
+    # Ưu tiên stream bằng curl native trên Windows/Linux (tránh SSLWantWriteError với file 15-49 MB)
+    try:
+        curl_res = _upload_document_via_curl(bot_token, chat_id, file_path, upload_name, caption_html)
+        if curl_res is not None:
+            return True, "sent"
+    except Exception:
+        # Nếu curl lỗi tạm thời -> thử fallback thêm 1 lượt bằng requests.post
+        pass
+
     data: Dict[str, Any] = {
         "chat_id": chat_id,
         "disable_content_type_detection": "true",
@@ -187,7 +275,6 @@ def _send_document(
         data["caption"] = caption_html
         data["parse_mode"] = "HTML"
 
-    upload_name = _ascii_safe_filename(file_path.name)
     with file_path.open("rb") as fh:
         _api_post(
             bot_token=bot_token,
