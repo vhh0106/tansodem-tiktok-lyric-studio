@@ -374,12 +374,17 @@ def render_job(
                 cmd += ["--x264-preset=fast"]
 
         if on_log:
+            gpu_label = hw["profile"].get("gpu_name", "CPU") if hw["hw_accel"] != "disable" else "CPU (Software GL)"
             on_log(
                 f"[render_engine] Bắt đầu render ({'Nháp 720p' if is_draft else 'Chuẩn 1080p'} | "
-                f"concurrency={hw['concurrency']} | gl={hw['gl']}) -> {output_mp4.name}"
+                f"{gpu_label} | gl={hw['gl']} | hw={hw['hw_accel']} | concurrency={hw['concurrency']}) -> {output_mp4.name}"
             )
         if on_progress:
-            on_progress(6, f"Đang render {'nháp 720p' if is_draft else 'chuẩn 1080p'}...")
+            on_progress(6, f"Đang render {'nháp 720p' if is_draft else 'chuẩn 1080p'} ({hw['gl']})...")
+
+        popen_kwargs: Dict[str, Any] = {}
+        if os.name == "nt" and eco_mode:
+            popen_kwargs["creationflags"] = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000)
 
         proc = subprocess.Popen(
             cmd,
@@ -390,6 +395,7 @@ def render_job(
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            **popen_kwargs,
         )
 
         last_lines = []

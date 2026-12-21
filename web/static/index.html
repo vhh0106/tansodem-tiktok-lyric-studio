@@ -704,8 +704,15 @@
 
     function renderHwBadge(hw) {
       if (!hw) return;
-      const mode = hw.has_gpu ? `GPU: ${hw.gpu_name}` : `CPU (${hw.cpu_cores} cores)`;
-      $('hwBadge').textContent = `${mode} | ${hw.recommended_concurrency} luồng | ${hw.gl}`;
+      const badge = $('hwBadge');
+      if (hw.has_gpu) {
+        const enc = (hw.ffmpeg_hw_encoders || []).includes('h264_nvenc') ? 'NVENC' : 'HW';
+        badge.className = 'px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 font-mono text-[11px]';
+        badge.textContent = `🟢 GPU: ${hw.gpu_name} | ${hw.gl}/${enc} | ${hw.recommended_concurrency} luồng`;
+      } else {
+        badge.className = 'px-2.5 py-1.5 rounded-lg bg-card border border-border text-slate-300 font-mono text-[11px]';
+        badge.textContent = `⚪ CPU (${hw.cpu_cores} cores) | ${hw.gl} | ${hw.recommended_concurrency} luồng`;
+      }
     }
 
     function populateSeriesDropdown(counters) {

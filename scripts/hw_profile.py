@@ -34,11 +34,18 @@ def _npx_executable() -> str:
 
 
 def _detect_nvidia_gpu() -> str:
-    if shutil.which("nvidia-smi") is None:
+    candidates = [shutil.which("nvidia-smi")]
+    if platform.system().lower().startswith("win"):
+        candidates.extend([
+            r"C:\Windows\System32\nvidia-smi.exe",
+            r"C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe",
+        ])
+    smi_exe = next((c for c in candidates if c and Path(c).exists()), None)
+    if not smi_exe:
         return ""
     try:
         proc = subprocess.run(
-            ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"],
+            [smi_exe, "--query-gpu=name", "--format=csv,noheader"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=5,
@@ -74,10 +81,40 @@ def _detect_ffmpeg_hw_encoders() -> List[str]:
     return found
 
 
+def _ensure_stub_job_for_smoke() -> None:
+    """Đảm bảo remotion/src/data/current_job.json tồn tại trước khi chạy GPU smoke test."""
+    cur_job = REMOTION_DIR / "src" / "data" / "current_job.json"
+    if cur_job.exists():
+        return
+    cur_job.parent.mkdir(parents=True, exist_ok=True)
+    stub = {
+        "outputStem": "smoke",
+        "songTitle": "Tần Số Đêm",
+        "artist": "@tansodem.fm",
+        "durationSec": 5,
+        "fps": 30,
+        "width": 1080,
+        "height": 1920,
+        "preset": "rainy-night",
+        "bg_type": "gradient",
+        "bgPublicPath": "",
+        "coverBgPublicPath": "",
+        "audioPublicPath": "",
+        "ken_burns": "zoom-in",
+        "ambient_fx": "rain",
+        "show_visualizer": False,
+        "lyric_mode": "word-glow",
+        "offset": -0.18,
+        "lyrics": [],
+    }
+    cur_job.write_text(json.dumps(stub, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def _run_smoke_test(gl_mode: str, hw_accel: str) -> bool:
     """Chạy thử render 1 khung hình (TikTokCover) để xác minh driver GL/HW hoạt động ổn định."""
     if not (REMOTION_DIR / "node_modules").exists():
         return True
+    _ensure_stub_job_for_smoke()
     npx = _npx_executable()
     with tempfile.TemporaryDirectory(prefix="hw_smoke_") as td:
         out_jpg = Path(td) / "smoke.jpg"
@@ -112,7 +149,13 @@ def detect_hardware_profile(force: bool = False, run_smoke_test: bool = True) ->
     if not force and HW_PROFILE_PATH.exists():
         try:
             cached = json.loads(HW_PROFILE_PATH.read_text(encoding="utf-8"))
-            if isinstance(cached, dict) and cached.get("recommended_concurrency"):
+            # Tự động dò lại nếu cache cũ bị dính lỗi smoke test fail (do thiếu current_job.json ở bản trước)
+            if (
+                isinstance(cached, dict)
+                and cached.get("recommended_concurrency")
+                and cached.get("smoke_test_passed", True)
+                and cached.get("profile_version", 1) >= 2
+            ):
                 return cached
         except Exception:
             pass
@@ -122,9 +165,6 @@ def detect_hardware_profile(force: bool = False, run_smoke_test: bool = True) ->
     total_ram_gb = round(vm.total / (1024 ** 3), 2)
     available_ram_gb = round(vm.available / (1024 ** 3), 2)
 
-    recommended_concurrency = max(2, min(int(cpu_cores * 0.6), int(available_ram_gb // 1.5), 8))
-    eco_concurrency = max(1, recommended_concurrency // 2)
-
     sys_name = platform.system().lower()
     machine = platform.machine().lower()
     nvidia_gpu = _detect_nvidia_gpu()
@@ -133,6 +173,11 @@ def detect_hardware_profile(force: bool = False, run_smoke_test: bool = True) ->
 
     has_gpu = bool(nvidia_gpu or is_apple_silicon)
     gpu_name = nvidia_gpu or ("Apple Silicon GPU" if is_apple_silicon else "CPU (Software GL)")
+
+    # Giới hạn concurrency hợp lý (tối đa 4 khi có GPU để giữ CPU mát ~40-60%, không nghẽn 95-100% CPU & RAM)
+    max_cap = 4 if has_gpu else 4
+    recommended_concurrency = max(2, min(int(cpu_cores * 0.45), int(max(2.0, available_ram_gb) // 2.0), max_cap))
+    eco_concurrency = max(1, min(2, recommended_concurrency // 2))
 
     if is_apple_silicon:
         gl_mode = "angle"
@@ -148,7 +193,7 @@ def detect_hardware_profile(force: bool = False, run_smoke_test: bool = True) ->
     fallback_triggered = False
 
     if run_smoke_test and has_gpu:
-        print(f"[hw_profile] Đang chạy Smoke Test 1 frame với --gl={gl_mode} --hardware-acceleration={hw_accel}...")
+        print(f"[hw_profile] Đang chạy Smoke Test 1 frame với GPU (--gl={gl_mode} --hardware-acceleration={hw_accel})...")
         if not _run_smoke_test(gl_mode, hw_accel):
             print("[hw_profile] Driver GPU không ổn định -> Hạ an toàn về --gl=swangle --hardware-acceleration=disable")
             gl_mode = "swangle"
@@ -161,6 +206,7 @@ def detect_hardware_profile(force: bool = False, run_smoke_test: bool = True) ->
         smoke_passed = _run_smoke_test(gl_mode, hw_accel)
 
     profile: Dict[str, Any] = {
+        "profile_version": 2,
         "os": platform.system(),
         "arch": platform.machine(),
         "cpu_cores": cpu_cores,
@@ -185,7 +231,8 @@ def detect_hardware_profile(force: bool = False, run_smoke_test: bool = True) ->
     )
     print(
         f"[hw_profile] Đã lưu .hw_profile.json: {gpu_name} | CPU={cpu_cores} cores | "
-        f"RAM trống={available_ram_gb}GB | Concurrency={recommended_concurrency} (Eco={eco_concurrency}) | GL={gl_mode}"
+        f"RAM trống={available_ram_gb}GB | Concurrency={recommended_concurrency} (Eco={eco_concurrency}) | "
+        f"GL={gl_mode} | HW={hw_accel}"
     )
     return profile
 
