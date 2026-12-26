@@ -640,6 +640,17 @@ def api_reroll_comment(body: JobIdPayload) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@app.post("/api/queue/{job_id}/regen-video-caption")
+async def api_regen_video_caption(job_id: str) -> Dict[str, Any]:
+    try:
+        res = await asyncio.to_thread(qm.regenerate_video_caption, job_id)
+        return {"ok": True, **res}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Tạo lại caption thất bại: {exc}") from exc
+
+
 @app.post("/api/brand/apply-all")
 def api_brand_apply_all(body: BrandApplyPayload) -> Dict[str, Any]:
     bs = update_brand_settings(body.model_dump(exclude_none=True))

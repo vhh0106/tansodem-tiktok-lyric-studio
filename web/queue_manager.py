@@ -43,7 +43,7 @@ from brand_config import (  # noqa: E402
     resolve_outro_text,
 )
 from fetch_bg import IMAGE_EXTS, VIDEO_EXTS, fetch_background, prepare_custom_background  # noqa: E402
-from generate_caption import format_caption_txt, reroll_pinned_comment  # noqa: E402
+from generate_caption import format_caption_txt, generate_on_video_caption, reroll_pinned_comment  # noqa: E402
 from prepare import (  # noqa: E402
     AUDIO_EXTS,
     CURRENT_JOB_PATH,
@@ -486,6 +486,8 @@ class QueueManager:
                         "bg_source": cfg.get("bg_source") or "auto",
                         "lyric_mode": cfg.get("lyric_mode") or "word-glow",
                         "show_visualizer": bool(cfg.get("show_visualizer", True)),
+                        "show_video_caption": bool(cfg.get("show_video_caption", True)),
+                        "video_caption": str(cfg.get("video_caption") or "").strip(),
                         "offset": float(cfg.get("offset", DEFAULT_LYRIC_OFFSET)),
                         "series_id": series_id,
                         "episode_override": int(ep_override) if (ep_override and int(ep_override) > 0) else None,
@@ -558,7 +560,8 @@ class QueueManager:
 
             cfg = item["config"]
             for key in (
-                "preset", "bg_source", "lyric_mode", "show_visualizer", "offset",
+                "preset", "bg_source", "lyric_mode", "show_visualizer",
+                "show_video_caption", "video_caption", "offset",
                 "series_id", "episode_override", "show_series_badge", "requester",
                 "export_cover", "cover_quote", "enable_audio_master", "target_lufs",
                 "fade_in", "fade_out", "ambient_type", "ambient_volume",
@@ -606,6 +609,10 @@ class QueueManager:
                     job_data["lyric_mode"] = updates["lyric_mode"]
                 if "show_visualizer" in updates and updates["show_visualizer"] is not None:
                     job_data["show_visualizer"] = bool(updates["show_visualizer"])
+                if "show_video_caption" in updates and updates["show_video_caption"] is not None:
+                    job_data["show_video_caption"] = bool(updates["show_video_caption"])
+                if "video_caption" in updates and updates["video_caption"] is not None:
+                    job_data["video_caption"] = str(updates["video_caption"]).strip()
                 if "offset" in updates and updates["offset"] is not None:
                     job_data["offset"] = round(float(updates["offset"]), 3)
 
@@ -898,6 +905,46 @@ class QueueManager:
                 self._notify()
         return updated
 
+    def regenerate_video_caption(self, job_id: str) -> Dict[str, Any]:
+        """Sinh lại 1 câu caption mới liên quan bài hát để hiển thị trực tiếp trên video."""
+        with self._lock:
+            item = self._find_item(job_id)
+            if not item:
+                raise KeyError(f"Không tìm thấy job '{job_id}'")
+            job_data = self.read_job_json(job_id)
+            song_title = (job_data.get("songTitle") if job_data else "") or item.get("song_title") or item.get("output_stem") or ""
+            artist = (job_data.get("artist") if job_data else "") or item.get("artist") or ""
+            preset = (job_data.get("preset") if job_data else "") or item.get("preset") or "rainy-night"
+            lyrics = (job_data.get("lyrics") if job_data else []) or []
+
+        new_cap = generate_on_video_caption(
+            song_title=song_title,
+            artist=artist,
+            preset=preset,
+            lyrics=lyrics,
+            custom_caption_opener="",
+            force_new=True,
+        )
+
+        with self._lock:
+            item = self._find_item(job_id)
+            if not item:
+                raise KeyError(f"Không tìm thấy job '{job_id}'")
+            item["config"]["video_caption"] = new_cap
+            item["config"]["show_video_caption"] = True
+            job_data = self.read_job_json(job_id)
+            if job_data is not None:
+                job_data["video_caption"] = new_cap
+                job_data["show_video_caption"] = True
+                self.write_job_json(job_id, job_data)
+            self._save_index()
+            self._notify()
+            return {
+                "video_caption": new_cap,
+                "item": copy.deepcopy(item),
+                "job": job_data,
+            }
+
     # --- Batch Analysis Worker ---
 
     def start_analyze(self, job_ids: Optional[List[str]] = None) -> bool:
@@ -965,6 +1012,8 @@ class QueueManager:
                     bg_source=cfg.get("bg_source", "auto"),
                     lyric_mode=cfg.get("lyric_mode", "word-glow"),
                     show_visualizer=bool(cfg.get("show_visualizer", True)),
+                    show_video_caption=bool(cfg.get("show_video_caption", True)),
+                    video_caption=str(cfg.get("video_caption") or ""),
                     offset_sec=float(cfg.get("offset", DEFAULT_LYRIC_OFFSET)),
                     song_title_override=item["song_title"] if (item["song_title"] or item["artist"]) else None,
                     artist_override=item["artist"] if (item["song_title"] or item["artist"]) else None,
@@ -1009,6 +1058,8 @@ class QueueManager:
                         cur["output_stem"] = payload["outputStem"]
                         cur["episode"] = payload["episode"]
                         cur["series_badge"] = payload["series_badge"]
+                        cur["config"]["video_caption"] = payload.get("video_caption", "")
+                        cur["config"]["show_video_caption"] = bool(payload.get("show_video_caption", True))
                         self._save_index()
                         self._notify()
                 self._append_log(f"[Queue/Analyze] Xong '{payload['outputStem']}' ({payload['preset']}).")

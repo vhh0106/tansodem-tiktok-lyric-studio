@@ -237,6 +237,20 @@
         <span>Hiển thị sóng nhạc đối xứng</span>
       </label>
 
+      <!-- Caption hiển thị trực tiếp trên video -->
+      <div class="bg-surface border border-border rounded-xl p-3 space-y-2 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <label class="flex items-center gap-1.5 cursor-pointer text-slate-200 font-medium">
+            <input id="showVideoCaption" type="checkbox" checked class="accent-sky-400" />
+            <span>Caption trên video</span>
+          </label>
+          <button id="btnRegenVideoCaption" type="button" class="px-2 py-0.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-300 text-[11px] font-medium transition">
+            ✨ Gợi ý mới
+          </button>
+        </div>
+        <textarea id="videoCaptionInput" rows="2" placeholder="Tự động viết câu cảm xúc theo bài hát khi phân tích (hoặc tự nhập)..." class="w-full bg-card border border-border focus:border-sky-400 rounded-lg px-2.5 py-1.5 text-white text-xs leading-relaxed focus:outline-none resize-none"></textarea>
+      </div>
+
       <!-- Series & Ảnh bìa lưới 3 cột -->
       <div class="bg-surface border border-border rounded-xl p-3 space-y-2.5 text-xs">
         <div class="font-semibold text-sky-300 text-[11px] uppercase tracking-wider">Series &amp; Ảnh bìa 3:4</div>
@@ -848,6 +862,8 @@
       $('bgSourceSelect').value = cfg.bg_source || 'auto';
       $('lyricModeSelect').value = (job && job.lyric_mode) || cfg.lyric_mode || 'word-glow';
       $('showVisualizer').checked = job ? job.show_visualizer !== false : cfg.show_visualizer !== false;
+      $('showVideoCaption').checked = job ? job.show_video_caption !== false : cfg.show_video_caption !== false;
+      $('videoCaptionInput').value = (job && job.video_caption) || cfg.video_caption || '';
       $('offsetInput').value = (job && job.offset) ?? cfg.offset ?? -0.18;
 
       const sid = (job && job.series_id) || cfg.series_id || 'none';
@@ -1073,6 +1089,8 @@
         bg_source: $('bgSourceSelect').value,
         lyric_mode: $('lyricModeSelect').value,
         show_visualizer: $('showVisualizer').checked,
+        show_video_caption: $('showVideoCaption').checked,
+        video_caption: $('videoCaptionInput').value.trim(),
         offset: Number($('offsetInput').value || -0.18),
         series_id: $('seriesSelect').value,
         episode_override: epVal ? Number(epVal) : null,
@@ -1115,6 +1133,30 @@
 
     $('btnSaveConfig').addEventListener('click', () => saveSelectedJob(false));
     $('btnSaveLyrics').addEventListener('click', () => saveSelectedJob(false));
+
+    $('btnRegenVideoCaption').addEventListener('click', async () => {
+      if (!selectedJobId) { showToast('Hãy chọn một bài trong hàng đợi trước.', true); return; }
+      const btn = $('btnRegenVideoCaption');
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Đang viết...';
+      try {
+        const resp = await fetch(`/api/queue/${encodeURIComponent(selectedJobId)}/regen-video-caption`, {
+          method: 'POST',
+        });
+        const data = await resp.json();
+        if (!resp.ok) { showToast(data.detail || 'Tạo caption thất bại', true); return; }
+        $('videoCaptionInput').value = data.video_caption || '';
+        $('showVideoCaption').checked = true;
+        if (data.item) selectedJobDetail = { item: data.item, job: data.job };
+        showToast('✨ Đã tạo caption mới liên quan đến bài hát!');
+      } catch (err) {
+        showToast('Lỗi kết nối khi tạo caption mới', true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    });
 
     $('btnAddLine').addEventListener('click', () => {
       if (!selectedJobDetail || !selectedJobDetail.job) { showToast('Hãy phân tích bài này trước.', true); return; }

@@ -236,6 +236,83 @@ def build_hashtags_seo(
     return tags[:7]
 
 
+def strip_series_caption_prefix(text: str) -> str:
+    """Loại bỏ tiền tố Series kiểu 'Đêm #01 – ' ở đầu câu để hiển thị gọn trên video."""
+    cleaned = (text or "").strip()
+    cleaned = re.sub(
+        r"^(?:Đêm|Ký\s*ức|Chiều\s*Thứ\s*6|30s\s*Chạm\s*Tim|Yêu\s*cầu)\s*#\d+\s*[–\-:|]\s*",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    ).strip()
+    return cleaned
+
+
+def generate_on_video_caption(
+    song_title: str = "",
+    artist: str = "",
+    preset: str = "rainy-night",
+    lyrics: Optional[List[Dict[str, Any]]] = None,
+    custom_caption_opener: str = "",
+    force_new: bool = False,
+) -> str:
+    """
+    Tự động tạo 1 dòng caption/status ngắn sâu lắng liên quan trực tiếp đến bài hát
+    để hiển thị ngay trên khung hình video TikTok:
+    1. Nếu bài thuộc lịch 30 ngày có `custom_caption_opener` (và không ép tạo mới) -> dùng ngay (đã bỏ tiền tố Series).
+    2. Nếu có `GEMINI_API_KEY` -> gọi `gemini-2.5-flash` viết 1 câu status ngắn 10-18 từ khớp lời & tên bài.
+    3. Offline fallback -> chọn câu hợp tâm trạng từ `OPENER_POOL` (xoay vòng chống trùng).
+    """
+    if custom_caption_opener and not force_new:
+        stripped = strip_series_caption_prefix(custom_caption_opener)
+        if stripped:
+            return stripped
+
+    lyrics_lines = [str(ln.get("text", "")).strip() for ln in (lyrics or []) if str(ln.get("text", "")).strip()]
+    lyrics_snippet = "\n".join(lyrics_lines[:10])
+
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if api_key:
+        try:
+            from google import genai
+
+            client = genai.Client(api_key=api_key)
+            prompt = (
+                "Bạn là biên tập viên kênh nhạc chill tâm trạng Tần Số Đêm (@tansodem.fm).\n"
+                f"Bài hát: {song_title or '(không rõ)'} — {artist or ''}\n"
+                f"Không khí: {preset}\n"
+                f"Lời bài hát:\n{lyrics_snippet[:900]}\n\n"
+                "Hãy viết ĐÚNG 1 câu caption tâm trạng ngắn gọn (10 đến 18 từ) để hiển thị trực tiếp lên video TikTok "
+                "sao cho liên quan sát đến nội dung/cảm xúc của bài hát này.\n"
+                "Yêu cầu: tiếng Việt tự nhiên sâu lắng, KHÔNG dùng hashtag, KHÔNG dùng emoji, KHÔNG bọc ngoặc kép, "
+                "KHÔNG ghi tên bài hát hay số tập. Chỉ trả về đúng 1 câu văn duy nhất."
+            )
+            resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+            text = (resp.text or "").strip().splitlines()[0].strip(" \"'“”‘’•-")
+            if 12 <= len(text) <= 130:
+                return text
+        except Exception as exc:
+            print(f"[video_caption] Gemini fallback sang offline: {exc}")
+
+    # Offline fallback: ưu tiên lọc từ khóa hợp tâm trạng bài hát trong OPENER_POOL
+    combined = f"{song_title} {lyrics_snippet}".lower()
+    mood_hints = {
+        "rainy-night": ["đêm", "mưa", "khuya", "nhớ", "ngủ", "cửa sổ"],
+        "warm-sunset": ["chiều", "hoàng hôn", "nắng", "thương", "nhớ", "gió"],
+        "minimal-film": ["bình yên", "ký ức", "nhạc cũ", "trà", "thời gian", "giai điệu"],
+    }
+    hints = mood_hints.get(preset, mood_hints["rainy-night"])
+    matched_pool = [c for c in OPENER_POOL if any(h in c.lower() for h in hints) or any(w in combined for w in ("mưa", "đêm") if w in c.lower())]
+    pool = matched_pool or OPENER_POOL
+
+    state = load_state()
+    idx = int(state.get("video_caption_idx", 0))
+    chosen = pool[idx % len(pool)]
+    state["video_caption_idx"] = (idx + 1) % max(1, len(OPENER_POOL))
+    save_state(state)
+    return chosen
+
+
 def _generate_with_gemini(
     song_title: str,
     artist: str,

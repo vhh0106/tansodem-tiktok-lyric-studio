@@ -15,6 +15,7 @@ interface CodeLyricSceneProps {
   songTitle: string;
   artist: string;
   seriesBadge?: string;
+  videoCaption?: string;
   lyrics: LyricLine[];
   audioPublicPath: string;
   preset: PresetStyle;
@@ -389,6 +390,7 @@ const CodeLyricCanvas: React.FC<CodeLyricSceneProps & { bassPulse: number }> = (
   songTitle,
   artist,
   seriesBadge,
+  videoCaption,
   lyrics,
   preset,
   mainContentOpacity,
@@ -422,8 +424,8 @@ const CodeLyricCanvas: React.FC<CodeLyricSceneProps & { bassPulse: number }> = (
     }
   }
 
-  // Nội suy mượt vị trí cuộn dọc (mỗi dòng chiếm ~126px để chữ rộng thoáng 2 dòng vẫn đẹp)
-  const ROW_STEP = 132;
+  // Nội suy mượt vị trí cuộn dọc
+  const ROW_STEP = 118;
   let smoothIndex = activeLineIdx;
   if (activeLineIdx > 2 && activeLineIdx < codeLines.length) {
     const curLine = codeLines[activeLineIdx];
@@ -444,13 +446,18 @@ const CodeLyricCanvas: React.FC<CodeLyricSceneProps & { bassPulse: number }> = (
   const camScale = 1.0 + bassPulse * 0.018;
 
   const caretBlinkOn = Math.sin(currentTime * 8.5) >= -0.25;
+  const cleanCaption = (videoCaption || "").trim();
+  const capEnter = interpolate(currentTime, [0.2, 0.8], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
 
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       {/* Lớp phủ tối sâu kiểu IDE + ánh sáng nhịp bass phía sau dòng code đang gõ */}
       <AbsoluteFill
         style={{
-          background: `radial-gradient(ellipse 85% 55% at 46% 48%, ${palette.bgGlow} 0%, ${palette.bgBase}E6 56%, ${palette.bgBase}F7 100%)`,
+          background: `radial-gradient(ellipse 85% 55% at 46% 50%, ${palette.bgGlow} 0%, ${palette.bgBase}E6 56%, ${palette.bgBase}F7 100%)`,
           opacity: 0.92 + bassPulse * 0.08,
         }}
       />
@@ -463,71 +470,108 @@ const CodeLyricCanvas: React.FC<CodeLyricSceneProps & { bassPulse: number }> = (
           left: 64,
           right: 150,
           display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "12px 18px",
-          borderRadius: 14,
-          backgroundColor: "rgba(13, 17, 27, 0.82)",
-          border: "1px solid rgba(148, 163, 184, 0.16)",
-          boxShadow: "0 12px 32px rgba(0, 0, 0, 0.45)",
+          flexDirection: "column",
+          gap: 14,
           opacity: mainContentOpacity,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          {/* Nút traffic lights kiểu macOS */}
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: "#FF5F56" }} />
-            <div style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: "#FFBD2E" }} />
-            <div style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: "#27C93F" }} />
-          </div>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontFamily: "'JetBrains Mono', monospace",
-              fontSize: 20,
-              color: "#E2E8F0",
-            }}
-          >
-            <span
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "12px 18px",
+            borderRadius: 14,
+            backgroundColor: "rgba(13, 17, 27, 0.82)",
+            border: "1px solid rgba(148, 163, 184, 0.16)",
+            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.45)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            {/* Nút traffic lights kiểu macOS */}
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: "#FF5F56" }} />
+              <div style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: "#FFBD2E" }} />
+              <div style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: "#27C93F" }} />
+            </div>
+            <div
               style={{
-                padding: "2px 7px",
-                borderRadius: 5,
-                backgroundColor: "rgba(56, 189, 248, 0.2)",
-                color: palette.method,
-                fontSize: 15,
-                fontWeight: 600,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 20,
+                color: "#E2E8F0",
               }}
             >
-              TS
-            </span>
-            <span>{fileName}</span>
-            <span style={{ color: palette.caretColor, fontSize: 16 }}>●</span>
+              <span
+                style={{
+                  padding: "2px 7px",
+                  borderRadius: 5,
+                  backgroundColor: "rgba(56, 189, 248, 0.2)",
+                  color: palette.method,
+                  fontSize: 15,
+                  fontWeight: 600,
+                }}
+              >
+                TS
+              </span>
+              <span>{fileName}</span>
+              <span style={{ color: palette.caretColor, fontSize: 16 }}>●</span>
+            </div>
           </div>
+
+          {seriesBadge ? (
+            <span
+              style={{
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 16,
+                fontWeight: 600,
+                letterSpacing: "1.5px",
+                color: palette.method,
+                opacity: 0.85,
+              }}
+            >
+              {seriesBadge}
+            </span>
+          ) : null}
         </div>
 
-        {seriesBadge ? (
-          <span
+        {/* Caption liên quan đến bài hát hiển thị ngay trên video kiểu Coder Note */}
+        {cleanCaption ? (
+          <div
             style={{
-              fontFamily: "'JetBrains Mono', monospace",
-              fontSize: 16,
-              fontWeight: 600,
-              letterSpacing: "1.5px",
-              color: palette.method,
-              opacity: 0.85,
+              padding: "13px 18px",
+              borderRadius: 12,
+              backgroundColor: "rgba(13, 17, 27, 0.62)",
+              border: "1px solid rgba(121, 192, 255, 0.16)",
+              borderLeft: `3.5px solid ${palette.method}`,
+              boxShadow: "0 8px 24px rgba(0, 0, 0, 0.36)",
+              opacity: capEnter,
             }}
           >
-            {seriesBadge}
-          </span>
+            <div
+              style={{
+                fontFamily: "'Be Vietnam Pro', sans-serif",
+                fontSize: 25,
+                fontWeight: 400,
+                lineHeight: 1.46,
+                color: "rgba(240, 246, 252, 0.94)",
+                textShadow: "0 2px 12px rgba(0, 0, 0, 0.78)",
+                textWrap: "balance",
+              }}
+            >
+              “{cleanCaption}”
+            </div>
+          </div>
         ) : null}
       </div>
 
-      {/* Sân khấu Code 3D nghiêng (Focal Center tại ~47% chiều cao, gọn trong Safe Zone) */}
+      {/* Sân khấu Code 3D nghiêng (Focal Center gọn trong Safe Zone) */}
       <div
         style={{
           position: "absolute",
-          top: 290,
+          top: cleanCaption ? 365 : 290,
           bottom: 470,
           left: 42,
           right: 76,
@@ -599,11 +643,11 @@ const CodeLyricCanvas: React.FC<CodeLyricSceneProps & { bassPulse: number }> = (
                   right: 0,
                   top: "50%",
                   boxSizing: "border-box",
-                  transform: `translateY(${(yOffset - 46).toFixed(2)}px)`,
+                  transform: `translateY(${(yOffset - 42).toFixed(2)}px)`,
                   display: "flex",
                   alignItems: "flex-start",
-                  gap: 18,
-                  padding: "14px 36px 14px 16px",
+                  gap: 16,
+                  padding: "13px 36px 13px 16px",
                   borderRadius: 10,
                   backgroundColor: isActive ? palette.activeRowBg : "transparent",
                   borderLeft: isActive
@@ -620,15 +664,15 @@ const CodeLyricCanvas: React.FC<CodeLyricSceneProps & { bassPulse: number }> = (
                 {/* Số dòng giống VS Code */}
                 <span
                   style={{
-                    minWidth: 32,
+                    minWidth: 30,
                     textAlign: "right",
                     fontFamily: "'JetBrains Mono', monospace",
-                    fontSize: 20,
+                    fontSize: 19,
                     lineHeight: 1.55,
                     color: isActive ? palette.method : palette.lineNum,
                     userSelect: "none",
                     flexShrink: 0,
-                    paddingTop: 4,
+                    paddingTop: 3,
                   }}
                 >
                   {String(cl.lineNo).padStart(2, "0")}
@@ -640,7 +684,7 @@ const CodeLyricCanvas: React.FC<CodeLyricSceneProps & { bassPulse: number }> = (
                     flex: 1,
                     minWidth: 0,
                     fontFamily: "'JetBrains Mono', 'Be Vietnam Pro', monospace",
-                    fontSize: isHeaderOrFooter ? 23 : 29,
+                    fontSize: isHeaderOrFooter ? 21 : 26,
                     lineHeight: 1.48,
                     letterSpacing: "-0.015em",
                     whiteSpace: cl.kind === "header" ? "nowrap" : "pre-wrap",

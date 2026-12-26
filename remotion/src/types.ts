@@ -58,6 +58,8 @@ export interface CurrentJob {
   requester?: string;
   export_cover?: boolean;
   cover_quote?: string;
+  show_video_caption?: boolean;
+  video_caption?: string;
   // Brand & Outro
   channel_handle?: string;
   has_logo?: boolean;

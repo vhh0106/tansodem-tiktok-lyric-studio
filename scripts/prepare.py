@@ -946,6 +946,8 @@ def prepare_job(
     requester: str = "",
     export_cover: bool = True,
     cover_quote: str = "",
+    show_video_caption: bool = True,
+    video_caption: str = "",
     enable_audio_master: bool = True,
     target_lufs: float = -14.0,
     fade_in: float = 0.8,
@@ -1121,6 +1123,20 @@ def prepare_job(
 
     series_badge = format_series_badge(series_key, ep_num)
     resolved_quote = (cover_quote or "").strip() or extract_cover_quote(lyrics, max_chars=45)
+    resolved_video_caption = (video_caption or "").strip()
+    if not resolved_video_caption and show_video_caption:
+        try:
+            from generate_caption import generate_on_video_caption
+
+            resolved_video_caption = generate_on_video_caption(
+                song_title=song_title,
+                artist=artist,
+                preset=chosen_preset,
+                lyrics=lyrics,
+                custom_caption_opener=custom_caption_opener,
+            )
+        except Exception as exc:
+            print(f"[video_caption] Không tạo được caption trên video: {exc}")
 
     final_output_stem = sanitize_filename_stem(
         f"{song_title} - {artist}" if (song_title and artist) else (song_title or job.output_stem)
@@ -1159,7 +1175,7 @@ def prepare_job(
         "offset": round(float(offset_sec), 3),
         "lyricsSource": lyrics_source,
         "lyrics": lyrics,
-        # Series & Cover
+        # Series & Cover & On-Video Caption
         "series_id": series_key,
         "episode": ep_num,
         "episode_override": int(episode_override) if (episode_override is not None and int(episode_override) > 0) else None,
@@ -1168,6 +1184,8 @@ def prepare_job(
         "requester": (requester or "").strip(),
         "export_cover": bool(export_cover),
         "cover_quote": resolved_quote,
+        "show_video_caption": bool(show_video_caption),
+        "video_caption": resolved_video_caption,
         # Audio Mastering
         "enable_audio_master": bool(enable_audio_master),
         "target_lufs": float(target_lufs),

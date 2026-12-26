@@ -170,6 +170,8 @@ def main() -> int:
     parser.add_argument("--bg-source", choices=["auto", "unsplash", "pixabay", "local", "upload"], default="auto")
     parser.add_argument("--lyric-mode", choices=["word-glow", "line-fade", "code-editor"], default="word-glow")
     parser.add_argument("--no-visualizer", action="store_true")
+    parser.add_argument("--video-caption", type=str, default="", help="Caption hiển thị trực tiếp trên video (trống = tự sinh theo bài hát).")
+    parser.add_argument("--no-video-caption", action="store_true", help="Ẩn caption trên video.")
     parser.add_argument("--offset", type=float, default=DEFAULT_LYRIC_OFFSET)
     parser.add_argument("--model", type=str, default=None)
     # Series & Cover
@@ -271,6 +273,8 @@ def main() -> int:
                     bg_source=args.bg_source,
                     lyric_mode=args.lyric_mode,
                     show_visualizer=not args.no_visualizer,
+                    show_video_caption=not args.no_video_caption,
+                    video_caption=args.video_caption,
                     offset_sec=args.offset,
                     whisper_model=args.model,
                     series_id=args.series,
@@ -344,6 +348,8 @@ def main() -> int:
                     bg_source=args.bg_source,
                     lyric_mode=args.lyric_mode,
                     show_visualizer=not args.no_visualizer,
+                    show_video_caption=not args.no_video_caption,
+                    video_caption=args.video_caption,
                     offset_sec=args.offset,
                     song_title_override=ov.get("songTitle") or None,
                     artist_override=ov.get("artist") or None,

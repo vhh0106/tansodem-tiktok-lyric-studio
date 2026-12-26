@@ -78,6 +78,15 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
   const seriesBadge = job.show_series_badge !== false ? (job.series_badge || "").trim() : "";
 
   const isCodeMode = job.lyric_mode === "code-editor";
+  const videoCaption =
+    job.show_video_caption !== false ? String(job.video_caption || "").trim() : "";
+
+  // Hiệu ứng xuất hiện nhẹ nhàng cho Caption trên video (0.2s -> 0.85s)
+  const captionEnter = interpolate(timeSec, [0.2, 0.85], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const captionY = interpolate(captionEnter, [0, 1], [10, 0]);
 
   // Nếu Watermark ở bottom-safe (cách đáy 356px), đẩy nhẹ vùng visualizer lên 420px cho thoáng mắt
   const bottomSafePad = showWatermark && watermarkPos === "bottom-safe" ? 420 : 380;
@@ -111,6 +120,7 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
             songTitle={job.songTitle || ""}
             artist={job.artist || ""}
             seriesBadge={seriesBadge}
+            videoCaption={videoCaption}
             lyrics={job.lyrics || []}
             audioPublicPath={job.audioPublicPath || ""}
             preset={preset}
@@ -137,7 +147,7 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
         /* 4B. Safe Zone chuẩn TikTok (Word-Glow / Line-Fade) */
         <AbsoluteFill
           style={{
-            paddingTop: 196,
+            paddingTop: 192,
             paddingRight: 150,
             paddingBottom: bottomSafePad,
             paddingLeft: 72,
@@ -148,7 +158,7 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
             opacity: masterFade,
           }}
         >
-          {/* Header: Nhãn Series + Tên bài hát & Ca sĩ (mờ êm trước khi Outro hiện) */}
+          {/* Header: Nhãn Series + Tên bài hát & Ca sĩ + Caption tâm trạng trên video */}
           <div
             style={{
               width: "100%",
@@ -216,7 +226,7 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
                     <div
                       style={{
                         fontFamily: preset.uiFontFamily,
-                        fontSize: 34,
+                        fontSize: 32,
                         fontWeight: 600,
                         letterSpacing: "0.015em",
                         color: preset.metaTitleColor,
@@ -232,7 +242,7 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
                       style={{
                         fontFamily: preset.artistFontFamily,
                         fontStyle: preset.artistFontStyle,
-                        fontSize: preset.artistFontStyle === "italic" ? 28 : 24,
+                        fontSize: preset.artistFontStyle === "italic" ? 26 : 23,
                         fontWeight: 400,
                         letterSpacing: "0.025em",
                         color: preset.metaArtistColor,
@@ -245,9 +255,42 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
                 </div>
               </div>
             ) : null}
+
+            {/* Caption tâm trạng liên quan đến bài hát hiển thị trực tiếp trên video */}
+            {videoCaption ? (
+              <div
+                style={{
+                  marginTop: 14,
+                  maxWidth: 830,
+                  padding: "14px 20px",
+                  borderRadius: 14,
+                  backgroundColor: "rgba(8, 12, 22, 0.44)",
+                  border: "1px solid rgba(255, 255, 255, 0.13)",
+                  borderLeft: `3.5px solid ${preset.accentColor}`,
+                  boxShadow: "0 8px 26px rgba(0, 0, 0, 0.38)",
+                  opacity: captionEnter,
+                  transform: `translateY(${captionY.toFixed(2)}px)`,
+                }}
+              >
+                <div
+                  style={{
+                    fontFamily: preset.uiFontFamily,
+                    fontSize: 27,
+                    fontWeight: 400,
+                    lineHeight: 1.48,
+                    letterSpacing: "0.01em",
+                    color: "rgba(248, 250, 252, 0.94)",
+                    textShadow: "0 2px 12px rgba(0, 0, 0, 0.78)",
+                    textWrap: "balance",
+                  }}
+                >
+                  “{videoCaption}”
+                </div>
+              </div>
+            ) : null}
           </div>
 
-          {/* Giữa Safe Zone: Lời bài hát (mờ êm trước khi Outro hiện) */}
+          {/* Giữa Safe Zone: Lời bài hát nhỏ gọn hơn, thoáng mắt */}
           <div style={{ width: "100%", opacity: mainContentOpacity, willChange: "opacity" }}>
             <ChillWordLyric
               lyrics={job.lyrics || []}
