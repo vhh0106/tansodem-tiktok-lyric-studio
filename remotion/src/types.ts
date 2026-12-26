@@ -2,7 +2,7 @@ export type PresetId = "rainy-night" | "warm-sunset" | "minimal-film";
 export type BgType = "image" | "video" | "gradient";
 export type KenBurnsMode = "zoom-in" | "zoom-out" | "pan-left" | "pan-right";
 export type AmbientFxType = "rain" | "bokeh" | "film-dust" | "none";
-export type LyricMode = "word-glow" | "line-fade";
+export type LyricMode = "word-glow" | "line-fade" | "code-editor";
 export type WatermarkPosition = "bottom-safe" | "top-left";
 
 export interface WordTiming {

@@ -17,6 +17,64 @@ function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+const BAR_COUNT = 56;
+
+const VisualizerBarsWithAudio: React.FC<{ audioPublicPath: string; preset: PresetStyle }> = ({
+  audioPublicPath,
+  preset,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const audioData = useAudioData(staticFile(audioPublicPath));
+
+  let bars: number[] = Array.from({ length: BAR_COUNT }, () => 6);
+  if (audioData) {
+    const spectrum = visualizeAudio({
+      fps,
+      frame,
+      audioData,
+      numberOfSamples: 128,
+      smoothing: true,
+    });
+    const half = spectrum.slice(1, 29); // 28 bin trầm-trung -> phản chiếu thành 56 thanh
+    const mirrored = [...half.slice().reverse(), ...half];
+    const total = mirrored.length;
+
+    bars = mirrored.map((amp, idx) => {
+      const normPos = (idx / Math.max(1, total - 1)) * 2 - 1;
+      const bell = 0.28 + 0.72 * Math.exp(-1.25 * normPos * normPos);
+      const compressed = Math.pow(Math.max(0, Math.min(1, amp * 3.0)), 0.68);
+      const heightPx = 6 + compressed * bell * 58;
+      return Math.min(64, Math.max(6, heightPx));
+    });
+  }
+
+  return (
+    <div
+      style={{
+        width: "100%",
+        height: 68,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+      }}
+    >
+      {bars.map((h, idx) => (
+        <div
+          key={idx}
+          style={{
+            width: 5,
+            height: Number(h.toFixed(2)),
+            borderRadius: 999,
+            backgroundColor: preset.visualizerColor,
+            boxShadow: preset.visualizerGlow,
+          }}
+        />
+      ))}
+    </div>
+  );
+};
+
 export const ChillAudioVisualizer: React.FC<ChillAudioVisualizerProps> = ({
   audioPublicPath,
   showVisualizer,
@@ -28,38 +86,6 @@ export const ChillAudioVisualizer: React.FC<ChillAudioVisualizerProps> = ({
   const timeSec = frame / fps;
   const progress = Math.min(1, Math.max(0, frame / Math.max(1, durationInFrames - 1)));
 
-  const audioUrl = audioPublicPath ? staticFile(audioPublicPath) : "";
-  const audioData = useAudioData(audioUrl);
-
-  // Dải trầm-trung (28 bin -> đối xứng thành 56 thanh bo tròn trải đều 100% chiều rộng thanh tiến trình)
-  const BAR_COUNT = 56;
-  let bars: number[] = [];
-  if (showVisualizer) {
-    if (audioData) {
-      const spectrum = visualizeAudio({
-        fps,
-        frame,
-        audioData,
-        numberOfSamples: 128,
-        smoothing: true,
-      });
-      const half = spectrum.slice(1, 29); // 28 bin trầm-trung -> phản chiếu thành 56 thanh
-      const mirrored = [...half.slice().reverse(), ...half];
-      const total = mirrored.length;
-
-      bars = mirrored.map((amp, idx) => {
-        // Đường cong hình chuông dịu để tâm nổi bật mà hai mép vẫn nhấp nhô tự nhiên
-        const normPos = (idx / Math.max(1, total - 1)) * 2 - 1; // -1..1
-        const bell = 0.28 + 0.72 * Math.exp(-1.25 * normPos * normPos);
-        const compressed = Math.pow(Math.max(0, Math.min(1, amp * 3.0)), 0.68);
-        const heightPx = 6 + compressed * bell * 58; // 6px..64px
-        return Math.min(64, Math.max(6, heightPx));
-      });
-    } else {
-      bars = Array.from({ length: BAR_COUNT }, () => 6);
-    }
-  }
-
   return (
     <div
       style={{
@@ -70,29 +96,8 @@ export const ChillAudioVisualizer: React.FC<ChillAudioVisualizerProps> = ({
       }}
     >
       {/* Sóng nhạc đối xứng bo tròn trải đều 100% chiều rộng thanh tiến trình */}
-      {showVisualizer ? (
-        <div
-          style={{
-            width: "100%",
-            height: 68,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          {bars.map((h, idx) => (
-            <div
-              key={idx}
-              style={{
-                width: 5,
-                height: Number(h.toFixed(2)),
-                borderRadius: 999,
-                backgroundColor: preset.visualizerColor,
-                boxShadow: preset.visualizerGlow,
-              }}
-            />
-          ))}
-        </div>
+      {showVisualizer && audioPublicPath ? (
+        <VisualizerBarsWithAudio audioPublicPath={audioPublicPath} preset={preset} />
       ) : null}
 
       {/* Thanh tiến trình nhạc mảnh */}

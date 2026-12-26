@@ -168,7 +168,7 @@ def main() -> int:
     )
     parser.add_argument("--preset", choices=["auto", *PRESET_ORDER], default="auto")
     parser.add_argument("--bg-source", choices=["auto", "unsplash", "pixabay", "local", "upload"], default="auto")
-    parser.add_argument("--lyric-mode", choices=["word-glow", "line-fade"], default="word-glow")
+    parser.add_argument("--lyric-mode", choices=["word-glow", "line-fade", "code-editor"], default="word-glow")
     parser.add_argument("--no-visualizer", action="store_true")
     parser.add_argument("--offset", type=float, default=DEFAULT_LYRIC_OFFSET)
     parser.add_argument("--model", type=str, default=None)

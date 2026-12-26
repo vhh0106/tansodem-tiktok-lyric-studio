@@ -602,7 +602,7 @@ class QueueManager:
                     item["preset"] = updates["preset"]
                 if updates.get("ambient_fx") in ("rain", "bokeh", "film-dust", "none"):
                     job_data["ambient_fx"] = updates["ambient_fx"]
-                if updates.get("lyric_mode") in ("word-glow", "line-fade"):
+                if updates.get("lyric_mode") in ("word-glow", "line-fade", "code-editor"):
                     job_data["lyric_mode"] = updates["lyric_mode"]
                 if "show_visualizer" in updates and updates["show_visualizer"] is not None:
                     job_data["show_visualizer"] = bool(updates["show_visualizer"])

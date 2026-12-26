@@ -12,6 +12,7 @@ import { ChannelWatermark } from "./components/ChannelWatermark";
 import { ChillAudioVisualizer } from "./components/ChillAudioVisualizer";
 import { ChillOutro } from "./components/ChillOutro";
 import { ChillWordLyric } from "./components/ChillWordLyric";
+import { CodeLyricScene } from "./components/CodeLyricScene";
 import { KenBurnsBackground } from "./components/KenBurnsBackground";
 import { ensureVietnameseFontsLoaded } from "./fonts";
 import { getPreset } from "./presets";
@@ -76,7 +77,9 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
   const logoPublicPath = job.has_logo && job.logoPublicPath ? job.logoPublicPath : "";
   const seriesBadge = job.show_series_badge !== false ? (job.series_badge || "").trim() : "";
 
-  // Nếu Watermark ở bottom-safe (cách đáy 342px), đẩy nhẹ vùng visualizer lên 386px cho thoáng mắt
+  const isCodeMode = job.lyric_mode === "code-editor";
+
+  // Nếu Watermark ở bottom-safe (cách đáy 356px), đẩy nhẹ vùng visualizer lên 420px cho thoáng mắt
   const bottomSafePad = showWatermark && watermarkPos === "bottom-safe" ? 420 : 380;
 
   return (
@@ -97,138 +100,171 @@ export const TikTokLyricVideo: React.FC<CurrentJob> = (job) => {
       {job.audioPublicPath ? <Audio src={staticFile(job.audioPublicPath)} /> : null}
 
       {/* 3. Hiệu ứng khí quyển tối ưu (mưa / bokeh radial-gradient / grain.png tĩnh) */}
-      <AmbientOverlay fx={ambientFx} preset={preset} isDraft={Boolean(job.is_draft)} />
+      {!isCodeMode ? (
+        <AmbientOverlay fx={ambientFx} preset={preset} isDraft={Boolean(job.is_draft)} />
+      ) : null}
 
-      {/* 4. Safe Zone chuẩn TikTok */}
-      <AbsoluteFill
-        style={{
-          paddingTop: 196,
-          paddingRight: 150,
-          paddingBottom: bottomSafePad,
-          paddingLeft: 72,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          opacity: masterFade,
-        }}
-      >
-        {/* Header: Nhãn Series + Tên bài hát & Ca sĩ (mờ êm trước khi Outro hiện) */}
-        <div
+      {/* 4A. Chế độ Viết Code 3D (Coder IT Style) */}
+      {isCodeMode ? (
+        <AbsoluteFill style={{ opacity: masterFade }}>
+          <CodeLyricScene
+            songTitle={job.songTitle || ""}
+            artist={job.artist || ""}
+            seriesBadge={seriesBadge}
+            lyrics={job.lyrics || []}
+            audioPublicPath={job.audioPublicPath || ""}
+            preset={preset}
+            mainContentOpacity={mainContentOpacity}
+            isDraft={Boolean(job.is_draft)}
+          />
+          <div
+            style={{
+              position: "absolute",
+              left: 72,
+              right: 150,
+              bottom: bottomSafePad,
+            }}
+          >
+            <ChillAudioVisualizer
+              audioPublicPath={job.audioPublicPath || ""}
+              showVisualizer={job.show_visualizer !== false}
+              durationSec={job.durationSec || 5}
+              preset={preset}
+            />
+          </div>
+        </AbsoluteFill>
+      ) : (
+        /* 4B. Safe Zone chuẩn TikTok (Word-Glow / Line-Fade) */
+        <AbsoluteFill
           style={{
-            width: "100%",
-            minHeight: 96,
+            paddingTop: 196,
+            paddingRight: 150,
+            paddingBottom: bottomSafePad,
+            paddingLeft: 72,
             display: "flex",
             flexDirection: "column",
-            justifyContent: "flex-start",
-            gap: 12,
-            opacity: mainContentOpacity,
-            willChange: "opacity",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            opacity: masterFade,
           }}
         >
-          {seriesBadge ? (
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                width: "fit-content",
-                padding: "5px 14px",
-                borderRadius: 999,
-                backgroundColor: "rgba(255, 255, 255, 0.08)",
-                border: "1px solid rgba(255, 255, 255, 0.18)",
-                fontFamily: preset.uiFontFamily,
-                fontSize: 18,
-                fontWeight: 600,
-                letterSpacing: "3px",
-                textTransform: "uppercase",
-                color: preset.accentColor,
-                opacity: 0.92,
-                textShadow: "0 2px 10px rgba(0, 0, 0, 0.75)",
-              }}
-            >
-              {seriesBadge}
-            </div>
-          ) : null}
-
-          {job.showMetadata && (job.songTitle || job.artist) ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          {/* Header: Nhãn Series + Tên bài hát & Ca sĩ (mờ êm trước khi Outro hiện) */}
+          <div
+            style={{
+              width: "100%",
+              minHeight: 96,
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "flex-start",
+              gap: 12,
+              opacity: mainContentOpacity,
+              willChange: "opacity",
+            }}
+          >
+            {seriesBadge ? (
               <div
                 style={{
-                  display: "flex",
-                  alignItems: "flex-end",
-                  gap: 4,
-                  height: 26,
-                  paddingBottom: 2,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  width: "fit-content",
+                  padding: "5px 14px",
+                  borderRadius: 999,
+                  backgroundColor: "rgba(255, 255, 255, 0.08)",
+                  border: "1px solid rgba(255, 255, 255, 0.18)",
+                  fontFamily: preset.uiFontFamily,
+                  fontSize: 18,
+                  fontWeight: 600,
+                  letterSpacing: "3px",
+                  textTransform: "uppercase",
+                  color: preset.accentColor,
+                  opacity: 0.92,
+                  textShadow: "0 2px 10px rgba(0, 0, 0, 0.75)",
                 }}
               >
-                {eqBars.map((h, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      width: 3.5,
-                      height: Number((h * 1.15).toFixed(2)),
-                      borderRadius: 99,
-                      backgroundColor: preset.accentColor,
-                      boxShadow: preset.progressGlow,
-                      opacity: 0.92,
-                    }}
-                  />
-                ))}
+                {seriesBadge}
               </div>
+            ) : null}
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                {job.songTitle ? (
-                  <div
-                    style={{
-                      fontFamily: preset.uiFontFamily,
-                      fontSize: 34,
-                      fontWeight: 600,
-                      letterSpacing: "0.015em",
-                      color: preset.metaTitleColor,
-                      textShadow: "0 3px 16px rgba(0, 0, 0, 0.85)",
-                      textWrap: "balance",
-                    }}
-                  >
-                    {job.songTitle}
-                  </div>
-                ) : null}
-                {job.artist ? (
-                  <div
-                    style={{
-                      fontFamily: preset.artistFontFamily,
-                      fontStyle: preset.artistFontStyle,
-                      fontSize: preset.artistFontStyle === "italic" ? 28 : 24,
-                      fontWeight: 400,
-                      letterSpacing: "0.025em",
-                      color: preset.metaArtistColor,
-                      textShadow: "0 2px 14px rgba(0, 0, 0, 0.82)",
-                    }}
-                  >
-                    {job.artist}
-                  </div>
-                ) : null}
+            {job.showMetadata && (job.songTitle || job.artist) ? (
+              <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-end",
+                    gap: 4,
+                    height: 26,
+                    paddingBottom: 2,
+                  }}
+                >
+                  {eqBars.map((h, i) => (
+                    <div
+                      key={i}
+                      style={{
+                        width: 3.5,
+                        height: Number((h * 1.15).toFixed(2)),
+                        borderRadius: 99,
+                        backgroundColor: preset.accentColor,
+                        boxShadow: preset.progressGlow,
+                        opacity: 0.92,
+                      }}
+                    />
+                  ))}
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                  {job.songTitle ? (
+                    <div
+                      style={{
+                        fontFamily: preset.uiFontFamily,
+                        fontSize: 34,
+                        fontWeight: 600,
+                        letterSpacing: "0.015em",
+                        color: preset.metaTitleColor,
+                        textShadow: "0 3px 16px rgba(0, 0, 0, 0.85)",
+                        textWrap: "balance",
+                      }}
+                    >
+                      {job.songTitle}
+                    </div>
+                  ) : null}
+                  {job.artist ? (
+                    <div
+                      style={{
+                        fontFamily: preset.artistFontFamily,
+                        fontStyle: preset.artistFontStyle,
+                        fontSize: preset.artistFontStyle === "italic" ? 28 : 24,
+                        fontWeight: 400,
+                        letterSpacing: "0.025em",
+                        color: preset.metaArtistColor,
+                        textShadow: "0 2px 14px rgba(0, 0, 0, 0.82)",
+                      }}
+                    >
+                      {job.artist}
+                    </div>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          ) : null}
-        </div>
+            ) : null}
+          </div>
 
-        {/* Giữa Safe Zone: Lời bài hát (mờ êm trước khi Outro hiện) */}
-        <div style={{ width: "100%", opacity: mainContentOpacity, willChange: "opacity" }}>
-          <ChillWordLyric
-            lyrics={job.lyrics || []}
-            mode={job.lyric_mode || "word-glow"}
+          {/* Giữa Safe Zone: Lời bài hát (mờ êm trước khi Outro hiện) */}
+          <div style={{ width: "100%", opacity: mainContentOpacity, willChange: "opacity" }}>
+            <ChillWordLyric
+              lyrics={job.lyrics || []}
+              mode={job.lyric_mode || "word-glow"}
+              preset={preset}
+            />
+          </div>
+
+          {/* Đáy Safe Zone: Sóng nhạc đối xứng + Thanh tiến trình mảnh (vẫn giữ dịu theo fade_out) */}
+          <ChillAudioVisualizer
+            audioPublicPath={job.audioPublicPath || ""}
+            showVisualizer={job.show_visualizer !== false}
+            durationSec={job.durationSec || 5}
             preset={preset}
           />
-        </div>
-
-        {/* Đáy Safe Zone: Sóng nhạc đối xứng + Thanh tiến trình mảnh (vẫn giữ dịu theo fade_out) */}
-        <ChillAudioVisualizer
-          audioPublicPath={job.audioPublicPath || ""}
-          showVisualizer={job.show_visualizer !== false}
-          durationSec={job.durationSec || 5}
-          preset={preset}
-        />
-      </AbsoluteFill>
+        </AbsoluteFill>
+      )}
 
       {/* 5. Watermark thương hiệu kênh (tự mờ về 0 khi Outro bắt đầu) */}
       <ChannelWatermark

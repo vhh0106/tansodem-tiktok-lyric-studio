@@ -37,6 +37,10 @@ FONT_SPECS: List[Tuple[str, str, int, str, str]] = [
     ("Be+Vietnam+Pro:wght@400", "Be Vietnam Pro", 400, "normal", "BeVietnamPro-Regular.ttf"),
     ("Be+Vietnam+Pro:wght@500", "Be Vietnam Pro", 500, "normal", "BeVietnamPro-Medium.ttf"),
     ("Be+Vietnam+Pro:wght@600", "Be Vietnam Pro", 600, "normal", "BeVietnamPro-SemiBold.ttf"),
+    ("JetBrains+Mono:ital,wght@0,400", "JetBrains Mono", 400, "normal", "JetBrainsMono-Regular.ttf"),
+    ("JetBrains+Mono:ital,wght@0,500", "JetBrains Mono", 500, "normal", "JetBrainsMono-Medium.ttf"),
+    ("JetBrains+Mono:ital,wght@0,600", "JetBrains Mono", 600, "normal", "JetBrainsMono-SemiBold.ttf"),
+    ("JetBrains+Mono:ital,wght@1,400", "JetBrains Mono", 400, "italic", "JetBrainsMono-Italic.ttf"),
 ]
 
 # Các ký tự tiếng Việt tiêu biểu để kiểm tra font thực sự hỗ trợ Unicode tiếng Việt

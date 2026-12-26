@@ -1155,7 +1155,7 @@ def prepare_job(
         "bg_flip_x": bg_info["bg_flip_x"],
         "ambient_fx": ambient_fx,
         "show_visualizer": bool(show_visualizer),
-        "lyric_mode": lyric_mode if lyric_mode in ("word-glow", "line-fade") else "word-glow",
+        "lyric_mode": lyric_mode if lyric_mode in ("word-glow", "line-fade", "code-editor") else "word-glow",
         "offset": round(float(offset_sec), 3),
         "lyricsSource": lyrics_source,
         "lyrics": lyrics,

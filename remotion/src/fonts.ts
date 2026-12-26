@@ -18,6 +18,10 @@ const LOCAL_FONTS: LocalFontSpec[] = [
   { family: "Be Vietnam Pro", file: "fonts/BeVietnamPro-Regular.ttf", weight: "400", style: "normal" },
   { family: "Be Vietnam Pro", file: "fonts/BeVietnamPro-Medium.ttf", weight: "500", style: "normal" },
   { family: "Be Vietnam Pro", file: "fonts/BeVietnamPro-SemiBold.ttf", weight: "600", style: "normal" },
+  { family: "JetBrains Mono", file: "fonts/JetBrainsMono-Regular.ttf", weight: "400", style: "normal" },
+  { family: "JetBrains Mono", file: "fonts/JetBrainsMono-Medium.ttf", weight: "500", style: "normal" },
+  { family: "JetBrains Mono", file: "fonts/JetBrainsMono-SemiBold.ttf", weight: "600", style: "normal" },
+  { family: "JetBrains Mono", file: "fonts/JetBrainsMono-Italic.ttf", weight: "400", style: "italic" },
 ];
 
 let fontsLoadedPromise: Promise<void> | null = null;
